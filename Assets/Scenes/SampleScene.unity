@@ -45,6 +45,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e6a4dbcb547742e4a2dd933202756ed1, type: 3}
   m_Name:
   m_EditorClassIdentifier:
+  EnemyLimit: 40
+  BulletPrefab: {fileID: 11400000, guid: 9f69020a6da348879f459a50b5aa7c0b, type: 3}
 --- !u!29 &1
 OcclusionCullingSettings:
   m_ObjectHideFlags: 0

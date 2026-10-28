@@ -4,42 +4,68 @@ namespace MallowSpellpack
 {
     public sealed class SpellBolt : MonoBehaviour
     {
+        [Min(.01f)] public float Lifetime = 1.6f;
+        [Min(.01f)] public float HitRadius = .16f;
         MallowPrototype world;
         Vector2 direction;
-        float speed, life = 1.6f;
+        float speed, life;
         int damageAttack, pierces;
         float power;
         Element element;
         ElementValues bonus;
+        SpriteRenderer glow, core;
+        bool flying;
         readonly System.Collections.Generic.HashSet<SlimeEnemy> hit = new System.Collections.Generic.HashSet<SlimeEnemy>();
         public void Initialize(MallowPrototype owner, Vector2 heading, Element attribute, float multiplier, int penetration, float velocity)
         {
             world = owner; direction = heading.normalized; element = attribute;
             power = multiplier; pierces = penetration; speed = velocity;
+            life = Lifetime; hit.Clear(); flying = true;
             damageAttack = world.Player.Attack; bonus = world.Player.Bonus;
-            world.Visuals.Shape("Glow", transform, Vector3.zero, new Vector2(.33f, .33f), PrototypeVisuals.ElementColor(element), 30);
-            world.Visuals.Shape("Core", transform, Vector3.zero, new Vector2(.13f, .13f), Color.white, 31);
-        }
-        void Update()
-        {
-            if (world == null) { Destroy(gameObject); return; }
-            float delta = Time.deltaTime;
-            Vector2 from = transform.position;
-            Vector2 to = from + direction * (speed * delta);
-            transform.position = to;
-            // 선분 판정으로 빠른 투사체의 프레임 사이 관통 누락을 방지한다.
-            foreach (SlimeEnemy enemy in world.Enemies)
+            if (glow == null)
             {
-                if (enemy == null || !enemy.Alive || hit.Contains(enemy)) continue;
+                glow = world.Visuals.Shape("Glow", transform, Vector3.zero, new Vector2(.33f, .33f), Color.white, 30);
+                core = world.Visuals.Shape("Core", transform, Vector3.zero, new Vector2(.13f, .13f), Color.white, 31);
+            }
+            glow.color = PrototypeVisuals.ElementColor(element);
+        }
+        void Update() => Tick(Time.deltaTime);
+        public void Tick(float delta)
+        {
+            if (!flying) return;
+            if (world == null) { Destroy(gameObject); return; }
+            Vector2 from = transform.position;
+            Vector2 to = from + direction * (speed * Mathf.Min(delta, life));
+            transform.position = to;
+            // 선분-원 교차를 가까운 순서로 처리하여 빠른 탄환과 관통을 판정한다.
+            while (flying)
+            {
+                SlimeEnemy nearest = null;
+                float nearestDistance = float.MaxValue;
                 Vector2 segment = to - from;
-                float t = segment.sqrMagnitude > 0 ? Mathf.Clamp01(Vector2.Dot((Vector2)enemy.transform.position - from, segment) / segment.sqrMagnitude) : 0;
-                if (Vector2.Distance(enemy.transform.position, from + segment * t) > enemy.Radius + .16f) continue;
-                hit.Add(enemy);
-                enemy.TakeDamage(CombatRules.Damage(damageAttack, power, element, bonus, enemy.Resistance), world);
-                if (pierces-- <= 0) { Destroy(gameObject); return; }
+                float length = segment.magnitude;
+                Vector2 heading = length > 0 ? segment / length : Vector2.zero;
+                foreach (SlimeEnemy enemy in world.Enemies)
+                {
+                    if (enemy == null || !enemy.Alive || hit.Contains(enemy)) continue;
+                    Vector2 offset = (Vector2)enemy.transform.position - from;
+                    float radius = enemy.Radius + HitRadius;
+                    float projection = Vector2.Dot(offset, heading);
+                    float perpendicular = Mathf.Max(0, offset.sqrMagnitude - projection * projection);
+                    if (perpendicular > radius * radius) continue;
+                    float halfChord = Mathf.Sqrt(radius * radius - perpendicular);
+                    float entry = Mathf.Max(0, projection - halfChord);
+                    if (projection + halfChord < 0 || entry > length || entry >= nearestDistance) continue;
+                    nearest = enemy; nearestDistance = entry;
+                }
+                if (nearest == null) break;
+                hit.Add(nearest);
+                nearest.TakeDamage(CombatRules.Damage(damageAttack, power, element, bonus, nearest.Resistance), world);
+                if (pierces-- <= 0) { Recycle(); return; }
             }
             life -= delta;
-            if (life <= 0) Destroy(gameObject);
+            if (life <= 0) Recycle();
         }
+        void Recycle() { flying = false; world.RecycleBullet(this); }
     }
 }

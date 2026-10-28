@@ -80,7 +80,7 @@ namespace MallowSpellpack
             progress = Label("Resources", header.transform, "", new Vector2(.5f, 0), new Vector2(0, 14), new Vector2(480, 25), 17);
             message = Label("Message", viewport, "", top, new Vector2(0, -171), new Vector2(490, 60), 18);
             boltButton = Button("ForwardSkill", viewport, "", bottom, new Vector2(-128, 108), new Vector2(242, 74),
-                () => world.CastForward(), out boltText);
+                () => world.BeginBoltTargeting(), out boltText);
             areaButton = Button("AreaSkill", viewport, "", bottom, new Vector2(128, 108), new Vector2(242, 74),
                 () => world.BeginAreaTargeting(), out areaText);
             Button("Inventory", viewport, "장비 인벤토리", bottom, new Vector2(0, 40), new Vector2(498, 46), ToggleInventory, out _);
@@ -125,7 +125,8 @@ namespace MallowSpellpack
             message.text = world.Message;
             boltButton.interactable = !InventoryOpen && world.BoltRemaining <= 0;
             areaButton.interactable = !InventoryOpen && world.AreaRemaining <= 0;
-            boltText.text = world.BoltRemaining > 0 ? $"물방울  {world.BoltRemaining:0.0}초" : "물방울 [1]\n바라보는 방향 발사";
+            boltText.text = world.BoltTargeting ? "빨간 실선 조준 중\n다시 눌러 취소"
+                : world.BoltRemaining > 0 ? $"물방울  {world.BoltRemaining:0.0}초" : "물방울 [1]\n방향 조준 후 발사";
             areaText.text = world.AreaTargeting ? "위치 선택 중\n다시 눌러 취소" : world.AreaRemaining > 0 ? $"불꽃 장판  {world.AreaRemaining:0.0}초" : "불꽃 장판 [2]\n지역 지정";
             if (!InventoryOpen) return;
             inventoryStats.text = $"배치 {world.Inventory.EquippedCount}/{world.Inventory.Capacity}   공격 {player.Attack}   최대 HP {player.MaxHealth}   방어 {player.Defense}\n물 피해 +{player.Bonus.water:P0}   불 피해 +{player.Bonus.fire:P0}";

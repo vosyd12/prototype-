@@ -10,9 +10,12 @@ namespace MallowSpellpack
     {
         [Header("임시 전투 밸런스")]
         [Min(.1f)] public float SpawnInterval = 1.2f;
-        [Min(1)] public int EnemyLimit = 45;
+        public const int MaxEnemies = 40;
+        [Range(1, MaxEnemies)] public int EnemyLimit = MaxEnemies;
         [Min(1)] public int EnemyHealth = 32;
         public float EnemySpeed = 1.1f;
+        [Header("공용 투사체 프리팹")]
+        public SpellBolt BulletPrefab;
         public ElementValues EnemyResistance;
         [Min(.1f)] public float BoltCooldown = 2f;
         [Min(.1f)] public float AreaCooldown = 4f;
@@ -29,19 +32,24 @@ namespace MallowSpellpack
         public int Gold { get; private set; }
         public int Experience { get; private set; }
         public bool AreaTargeting { get; private set; }
+        public bool BoltTargeting { get; private set; }
         public float BoltRemaining => Mathf.Max(0, nextBolt - Time.time);
         public float AreaRemaining => Mathf.Max(0, nextArea - Time.time);
         public string Message { get; private set; }
         public bool InventoryOpen => hud != null && hud.InventoryOpen;
+        public Rect ArenaBounds => Rect.MinMaxRect(-5.1f, -6.5f, 5.1f, 7f);
+        public int CreatedBulletCount { get; private set; }
+        public int ActiveBulletCount { get; private set; }
 
         readonly List<SlimeEnemy> enemies = new List<SlimeEnemy>();
         readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+        readonly Queue<SpellBolt> bulletPool = new Queue<SpellBolt>();
         PrototypeHud hud;
-        SpriteRenderer targetPreview;
+        SpriteRenderer targetPreview, boltPreview;
         Transform runtimeRoot;
         float spawnTimer, nextBolt, nextArea, messageUntil;
-        int spawnSide;
-        Vector2 previewPoint;
+        int spawnSide, targetingStartedFrame;
+        Vector2 previewPoint, boltAimPoint;
         int screenWidth, screenHeight;
 
         void Awake()
@@ -75,8 +83,11 @@ namespace MallowSpellpack
             targetPreview = Visuals.Shape("AreaPreview", runtimeRoot, Vector3.zero,
                 Vector2.one * (AreaRadius * 2), new Color(1, .45f, .2f, .24f), 5);
             targetPreview.gameObject.SetActive(false);
+            boltPreview = Visuals.Shape("BoltAimLine", runtimeRoot, Vector3.zero,
+                new Vector2(1, .065f), new Color(1f, .08f, .08f), 26, false);
+            boltPreview.gameObject.SetActive(false);
             hud = gameObject.AddComponent<PrototypeHud>(); hud.Initialize(this);
-            for (int i = 0; i < 6; i++) SpawnFromEdge();
+            for (int i = 0; i < Mathf.Min(6, EnemyLimit); i++) SpawnFromEdge();
             Notify("자동 전투 중 · 스킬은 아래 버튼으로 직접 사용");
         }
 
@@ -96,6 +107,12 @@ namespace MallowSpellpack
                 for (int x = -5; x <= 5; x++)
                     Visuals.Shape("Ground", runtimeRoot, new Vector3(x, y, 0), new Vector2(.97f, .97f),
                         (x + y) % 2 == 0 ? new Color(.82f, .91f, .87f) : new Color(.85f, .93f, .89f), -10, false);
+            Rect bounds = ArenaBounds;
+            Color border = new Color(.38f, .64f, .52f);
+            foreach (float x in new[] { bounds.xMin, bounds.xMax })
+                Visuals.Shape("ArenaEdge", runtimeRoot, new Vector2(x, bounds.center.y), new Vector2(.06f, bounds.height), border, -9, false);
+            foreach (float y in new[] { bounds.yMin, bounds.yMax })
+                Visuals.Shape("ArenaEdge", runtimeRoot, new Vector2(bounds.center.x, y), new Vector2(bounds.width, .06f), border, -9, false);
         }
 
         void Update()
@@ -107,9 +124,7 @@ namespace MallowSpellpack
             foreach (SlimeEnemy enemy in enemies)
             {
                 enemy.Tick(Player.transform.position, delta);
-                if (Vector2.Distance(enemy.transform.position, Player.transform.position) <= enemy.Radius + Player.Radius)
-                    Player.ReceiveDamage(CombatRules.Damage(enemy.ContactDamage, 1, enemy.Element,
-                        new ElementValues(), new ElementValues(), Player.Defense), this);
+                enemy.TryContactAttack(this);
             }
             spawnTimer -= delta;
             if (spawnTimer <= 0 && enemies.Count < EnemyLimit)
@@ -117,6 +132,7 @@ namespace MallowSpellpack
                 spawnTimer = Mathf.Max(.1f, SpawnInterval); SpawnFromEdge();
             }
             HandleInput();
+            if (BoltTargeting) RefreshBoltPreview();
             if (Time.unscaledTime > messageUntil) Message = "";
         }
 
@@ -126,16 +142,19 @@ namespace MallowSpellpack
             if (keyboard != null)
             {
                 if (keyboard.escapeKey.wasPressedThisFrame) CancelTargeting();
-                if (!InventoryOpen && keyboard.digit1Key.wasPressedThisFrame) CastForward();
+                if (!InventoryOpen && keyboard.digit1Key.wasPressedThisFrame) BeginBoltTargeting();
                 if (!InventoryOpen && keyboard.digit2Key.wasPressedThisFrame) BeginAreaTargeting();
             }
-            if (!AreaTargeting || InventoryOpen) return;
+            if ((!AreaTargeting && !BoltTargeting) || InventoryOpen) return;
             Vector2 screenPoint;
             bool pressed;
-            if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
+            if (Touchscreen.current != null && (Touchscreen.current.primaryTouch.press.isPressed
+                || Touchscreen.current.primaryTouch.press.wasReleasedThisFrame))
             {
                 screenPoint = Touchscreen.current.primaryTouch.position.ReadValue();
-                pressed = Touchscreen.current.primaryTouch.press.wasPressedThisFrame;
+                // 물방울은 두 번째 터치를 누른 채 방향을 조정하고 떼면 발사한다.
+                pressed = BoltTargeting ? Touchscreen.current.primaryTouch.press.wasReleasedThisFrame
+                    : Touchscreen.current.primaryTouch.press.wasPressedThisFrame;
             }
             else if (Mouse.current != null)
             {
@@ -144,11 +163,34 @@ namespace MallowSpellpack
                 if (Mouse.current.rightButton.wasPressedThisFrame) { CancelTargeting(); return; }
             }
             else return;
-            if (!BattleCamera.pixelRect.Contains(screenPoint) || PointerOverUi(screenPoint)) return;
+            // 스킬 선택 입력이 같은 프레임에 발사 입력으로 사용되지 않게 한다.
+            if (Time.frameCount == targetingStartedFrame) return;
+            AimAtScreenPoint(screenPoint, pressed);
+        }
+
+        public bool AimAtScreenPoint(Vector2 screenPoint, bool confirm)
+        {
+            if ((!BoltTargeting && !AreaTargeting) || InventoryOpen
+                || !BattleCamera.pixelRect.Contains(screenPoint) || PointerOverUi(screenPoint)) return false;
             Vector2 worldPoint = BattleCamera.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, 10));
+            if (BoltTargeting)
+            {
+                boltAimPoint = worldPoint;
+                RefreshBoltPreview();
+                return !confirm || CastBolt(worldPoint);
+            }
             previewPoint = ClampAreaPoint(worldPoint);
             targetPreview.transform.position = previewPoint;
-            if (pressed) CastArea(previewPoint);
+            return !confirm || CastArea(previewPoint);
+        }
+
+        void RefreshBoltPreview()
+        {
+            Vector2 origin = Player.transform.position;
+            Vector2 offset = boltAimPoint - origin;
+            boltPreview.transform.position = origin + offset * .5f;
+            boltPreview.transform.localScale = new Vector3(offset.magnitude, .065f, 1);
+            boltPreview.transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg);
         }
 
         bool PointerOverUi(Vector2 point)
@@ -159,7 +201,9 @@ namespace MallowSpellpack
             return uiHits.Count > 0;
         }
 
-        public Vector2 ClampToArena(Vector2 point) => new Vector2(Mathf.Clamp(point.x, -4.65f, 4.65f), Mathf.Clamp(point.y, -6.1f, 6.5f));
+        public Vector2 ClampToArena(Vector2 point) => new Vector2(
+            Mathf.Clamp(point.x, ArenaBounds.xMin + Player.Radius, ArenaBounds.xMax - Player.Radius),
+            Mathf.Clamp(point.y, ArenaBounds.yMin + Player.Radius, ArenaBounds.yMax - Player.Radius));
         public Vector2 ClampAreaPoint(Vector2 point)
         {
             Vector2 offset = point - (Vector2)Player.transform.position;
@@ -176,21 +220,23 @@ namespace MallowSpellpack
             }
             return nearest;
         }
-        void SpawnFromEdge()
+        public SlimeEnemy SpawnFromEdge()
         {
             // 네 변을 번갈아 사용해서 초반에도 사방 출현을 확인할 수 있다.
             Vector2 point;
             switch (spawnSide++ % 4)
             {
-                case 0: point = new Vector2(-5.4f, Random.Range(-6.5f, 7f)); break;
-                case 1: point = new Vector2(5.4f, Random.Range(-6.5f, 7f)); break;
-                case 2: point = new Vector2(Random.Range(-5f, 5f), 7.2f); break;
-                default: point = new Vector2(Random.Range(-5f, 5f), -7.2f); break;
+                case 0: point = new Vector2(ArenaBounds.xMin, Random.Range(ArenaBounds.yMin, ArenaBounds.yMax)); break;
+                case 1: point = new Vector2(ArenaBounds.xMax, Random.Range(ArenaBounds.yMin, ArenaBounds.yMax)); break;
+                case 2: point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMax); break;
+                default: point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMin); break;
             }
-            SpawnEnemy(point, (Element)Random.Range(1, 5));
+            return SpawnEnemy(point, (Element)Random.Range(1, 5));
         }
         public SlimeEnemy SpawnEnemy(Vector2 point, Element element)
         {
+            enemies.RemoveAll(enemy => enemy == null || !enemy.Alive);
+            if (enemies.Count >= Mathf.Clamp(EnemyLimit, 1, MaxEnemies)) return null;
             var go = new GameObject("Slime_" + element);
             go.transform.SetParent(runtimeRoot, false); go.transform.position = point;
             var enemy = go.AddComponent<SlimeEnemy>();
@@ -198,24 +244,48 @@ namespace MallowSpellpack
             enemy.Resistance = EnemyResistance;
             enemies.Add(enemy); return enemy;
         }
-        public void FireBolt(Vector2 direction, Element element, float power, int pierces, float speed)
+        public SpellBolt FireBolt(Vector2 direction, Element element, float power, int pierces, float speed)
         {
-            var go = new GameObject("Spell_" + element);
-            go.transform.SetParent(runtimeRoot, false);
-            go.transform.position = Player.transform.position + (Vector3)(direction.normalized * .5f);
-            go.AddComponent<SpellBolt>().Initialize(this, direction, element, power, pierces, speed);
+            if (BulletPrefab == null) { Debug.LogError("Bullet 프리팹 연결이 필요합니다.", this); return null; }
+            SpellBolt bullet = null;
+            while (bulletPool.Count > 0 && bullet == null) bullet = bulletPool.Dequeue();
+            if (bullet == null) { bullet = Instantiate(BulletPrefab, runtimeRoot); CreatedBulletCount++; }
+            bullet.transform.position = Player.transform.position + (Vector3)(direction.normalized * .5f);
+            bullet.Initialize(this, direction, element, power, pierces, speed);
+            bullet.gameObject.SetActive(true);
+            ActiveBulletCount++;
+            return bullet;
         }
-        public bool CastForward()
+        public void RecycleBullet(SpellBolt bullet)
+        {
+            bullet.gameObject.SetActive(false);
+            ActiveBulletCount--;
+            bulletPool.Enqueue(bullet);
+        }
+        public bool BeginBoltTargeting()
         {
             if (InventoryOpen || BoltRemaining > 0) return false;
-            CancelTargeting(); nextBolt = Time.time + BoltCooldown;
-            FireBolt(Player.Facing, Element.Water, BoltPower, 2, 11f);
-            Notify("물방울 · 현재 바라보는 방향으로 발사"); return true;
+            if (BoltTargeting) { CancelTargeting(); return true; }
+            CancelTargeting(); BoltTargeting = true;
+            targetingStartedFrame = Time.frameCount;
+            boltAimPoint = (Vector2)Player.transform.position + Player.Facing * 3;
+            RefreshBoltPreview(); boltPreview.gameObject.SetActive(true);
+            Notify("물방울 · 빨간 실선으로 조준 후 클릭 / 터치는 드래그 후 떼어 발사"); return true;
+        }
+        public bool CastBolt(Vector2 point)
+        {
+            if (!BoltTargeting || InventoryOpen || BoltRemaining > 0) return false;
+            Vector2 direction = point - (Vector2)Player.transform.position;
+            if (direction.sqrMagnitude < .04f) return false;
+            if (FireBolt(direction.normalized, Element.Water, BoltPower, 2, 11f) == null) return false;
+            nextBolt = Time.time + BoltCooldown; CancelTargeting();
+            Notify("물방울 · 지정한 방향으로 발사"); return true;
         }
         public bool BeginAreaTargeting()
         {
             if (InventoryOpen || AreaRemaining > 0) return false;
             if (AreaTargeting) { CancelTargeting(); return true; }
+            CancelTargeting(); targetingStartedFrame = Time.frameCount;
             AreaTargeting = true;
             previewPoint = ClampAreaPoint((Vector2)Player.transform.position + Player.Facing * 2.5f);
             targetPreview.transform.position = previewPoint;
@@ -234,7 +304,11 @@ namespace MallowSpellpack
             FlashAt(center, AreaRadius, new Color(1f, .4f, .12f, .6f), .55f);
             Notify("불꽃 장판 · 지정 범위 피해"); return true;
         }
-        public void CancelTargeting() { AreaTargeting = false; targetPreview.gameObject.SetActive(false); }
+        public void CancelTargeting()
+        {
+            AreaTargeting = false; BoltTargeting = false;
+            targetPreview.gameObject.SetActive(false); boltPreview.gameObject.SetActive(false);
+        }
         public bool ToggleEquipment(int index)
         {
             if (!Inventory.Toggle(index)) { Notify("장비 배치 한도가 가득 찼어. 다른 장비를 해제해줘."); return false; }
