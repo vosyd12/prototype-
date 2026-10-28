@@ -1,0 +1,73 @@
+using UnityEngine;
+
+namespace MallowSpellpack
+{
+    public sealed class PlayerAgent : MonoBehaviour
+    {
+        public int BaseAttack = 12, BaseHealth = 100, BaseDefense;
+        public float MoveSpeed = 2.5f, AttackInterval = .85f, AttackRange = 3.2f;
+        public int Attack { get; private set; }
+        public int MaxHealth { get; private set; }
+        public int Defense { get; private set; }
+        public int Health { get; private set; }
+        public int Revivals { get; private set; }
+        public ElementValues Bonus { get; private set; }
+        public Vector2 Facing { get; private set; } = Vector2.up;
+        public float Radius => .4f;
+        float attackTimer, hurtTimer;
+        SpriteRenderer body;
+        Transform facingMarker;
+
+        public void Initialize(MallowPrototype world)
+        {
+            world.Visuals.Shape("Shadow", transform, new Vector3(0, -.4f, 0), new Vector2(.9f, .25f), new Color(0, 0, 0, .16f), 3);
+            body = world.Visuals.Shape("Robe", transform, Vector3.zero, new Vector2(.85f, .95f), new Color(.32f, .35f, .8f), 20);
+            world.Visuals.Shape("Face", transform, new Vector3(0, .16f, 0), new Vector2(.52f, .48f), new Color(1f, .85f, .69f), 21);
+            for (int i = -1; i <= 1; i += 2)
+                world.Visuals.Shape("Eye", transform, new Vector3(i * .11f, .19f, 0), new Vector2(.06f, .1f), new Color(.12f, .15f, .28f), 22);
+            facingMarker = world.Visuals.Shape("Facing", transform, Vector3.up * .8f, new Vector2(.13f, .3f), new Color(.98f, .76f, .2f), 23, false).transform;
+            Recalculate(world.Inventory); Health = MaxHealth;
+        }
+        public void Recalculate(EquipmentInventory inventory)
+        {
+            inventory.Stats(out int attack, out int health, out int defense, out ElementValues bonus);
+            Attack = BaseAttack + attack; MaxHealth = BaseHealth + health;
+            Defense = BaseDefense + defense; Bonus = bonus;
+            Health = Mathf.Min(Health, MaxHealth); // 장착 반복으로 회복하지 않는다.
+        }
+        public void Tick(MallowPrototype world, float delta)
+        {
+            attackTimer -= delta; hurtTimer -= delta;
+            SlimeEnemy target = world.NearestEnemy(transform.position);
+            if (target != null)
+            {
+                Vector2 toTarget = target.transform.position - transform.position;
+                float distance = toTarget.magnitude;
+                if (distance > .01f) Facing = toTarget / distance;
+                Vector2 movement;
+                if (distance > 2.3f) movement = Facing;
+                else if (distance < 1.5f) movement = -Facing;
+                else movement = new Vector2(-Facing.y, Facing.x) * .45f;
+                Vector2 next = (Vector2)transform.position + movement * (MoveSpeed * delta);
+                transform.position = world.ClampToArena(next);
+                if (distance <= AttackRange && attackTimer <= 0)
+                {
+                    attackTimer = AttackInterval;
+                    world.FireBolt(Facing, Element.Neutral, .65f, 0, 9f);
+                }
+            }
+            facingMarker.localPosition = Facing * .8f;
+            facingMarker.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(Facing.y, Facing.x) * Mathf.Rad2Deg - 90);
+            body.color = hurtTimer > 0 ? new Color(.85f, .65f, 1f) : new Color(.32f, .35f, .8f);
+        }
+        public void ReceiveDamage(int damage, MallowPrototype world)
+        {
+            if (hurtTimer > 0 || damage <= 0) return;
+            Health = Mathf.Max(0, Health - damage); hurtTimer = .6f;
+            if (Health != 0) return;
+            Health = MaxHealth; Revivals++; hurtTimer = 1f;
+            world.Notify("체력 회복 · 진행 상황 유지");
+            world.FlashAt(transform.position, 1.1f, new Color(.6f, 1f, .85f, .7f), .4f);
+        }
+    }
+}
