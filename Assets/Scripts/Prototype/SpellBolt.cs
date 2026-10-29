@@ -34,11 +34,12 @@ namespace MallowSpellpack
         {
             if (!flying) return;
             if (world == null) { Destroy(gameObject); return; }
+            if (world.CombatPaused) return;
             Vector2 from = transform.position;
             Vector2 to = from + direction * (speed * Mathf.Min(delta, life));
             transform.position = to;
             // 선분-원 교차를 가까운 순서로 처리하여 빠른 탄환과 관통을 판정한다.
-            while (flying)
+            while (flying && !world.CombatPaused)
             {
                 SlimeEnemy nearest = null;
                 float nearestDistance = float.MaxValue;
@@ -67,5 +68,6 @@ namespace MallowSpellpack
             if (life <= 0) Recycle();
         }
         void Recycle() { flying = false; world.RecycleBullet(this); }
+        public void Despawn() { if (flying) Recycle(); }
     }
 }

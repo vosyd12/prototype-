@@ -32,7 +32,8 @@ namespace MallowSpellpack
             if (attack <= 0f || power <= 0f) return 0;
             float elemental = Mathf.Max(0f, 1f + bonus.Get(element));
             float reduction = 1f - Mathf.Clamp(resistance.Get(element), -1f, .9f);
-            return Mathf.Max(1, Mathf.CeilToInt(attack * power * elemental * reduction - Mathf.Max(0f, defense)));
+            float damage = attack * power * elemental * reduction - Mathf.Max(0f, defense);
+            return (int)Math.Min(int.MaxValue, Math.Max(1, Math.Ceiling(damage)));
         }
     }
 

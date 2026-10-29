@@ -10,9 +10,9 @@ namespace MallowSpellpack
         MallowPrototype world;
         Canvas canvas;
         Font font;
-        Text status, progress, message, inventoryStats, boltText, areaText;
-        Image hpFill;
-        Button boltButton, areaButton;
+        Text status, progress, stageStatus, message, inventoryStats, boltText, areaText;
+        Image hpFill, stageFill;
+        Button boltButton, areaButton, inventoryButton;
         GameObject inventoryPanel;
         readonly System.Collections.Generic.List<Text> itemLabels = new System.Collections.Generic.List<Text>();
         readonly System.Collections.Generic.List<Text> equipLabels = new System.Collections.Generic.List<Text>();
@@ -78,12 +78,17 @@ namespace MallowSpellpack
             hpFill = Panel("HP", hpTrack.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(464, 13), new Color(.3f, .72f, .55f));
             hpFill.rectTransform.pivot = new Vector2(0, .5f);
             progress = Label("Resources", header.transform, "", new Vector2(.5f, 0), new Vector2(0, 14), new Vector2(480, 25), 17);
-            message = Label("Message", viewport, "", top, new Vector2(0, -171), new Vector2(490, 60), 18);
+            var stagePanel = Panel("Stage", viewport, top, new Vector2(0, -188), new Vector2(504, 78), new Color(1, 1, 1, .96f));
+            stageStatus = Label("StageStatus", stagePanel.transform, "", Vector2.one * .5f, new Vector2(0, 10), new Vector2(480, 46), 17);
+            var stageTrack = Panel("StageTrack", stagePanel.transform, Vector2.one * .5f, new Vector2(0, -25), new Vector2(464, 10), new Color(.8f, .85f, .9f));
+            stageFill = Panel("StageProgress", stageTrack.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(464, 10), Blue);
+            stageFill.rectTransform.pivot = new Vector2(0, .5f);
+            message = Label("Message", viewport, "", top, new Vector2(0, -262), new Vector2(490, 60), 18);
             boltButton = Button("ForwardSkill", viewport, "", bottom, new Vector2(-128, 108), new Vector2(242, 74),
                 () => world.BeginBoltTargeting(), out boltText);
             areaButton = Button("AreaSkill", viewport, "", bottom, new Vector2(128, 108), new Vector2(242, 74),
                 () => world.BeginAreaTargeting(), out areaText);
-            Button("Inventory", viewport, "장비 인벤토리", bottom, new Vector2(0, 40), new Vector2(498, 46), ToggleInventory, out _);
+            inventoryButton = Button("Inventory", viewport, "장비 인벤토리", bottom, new Vector2(0, 40), new Vector2(498, 46), ToggleInventory, out _);
             Label("Hint", viewport, "스킬 좌클릭: 조준 · 우클릭: 자동 켜기/끄기", bottom, new Vector2(0, 166), new Vector2(500, 30), 16);
         }
         void BuildInventory()
@@ -107,11 +112,16 @@ namespace MallowSpellpack
         }
         public void ToggleInventory()
         {
+            if (world.CombatPaused) return;
             world.CancelTargeting(); inventoryPanel.SetActive(!InventoryOpen); Refresh();
+        }
+        public void CloseInventory()
+        {
+            inventoryPanel.SetActive(false); Refresh();
         }
         public bool TryToggleAutomaticSkill(Vector2 screenPoint)
         {
-            if (InventoryOpen) return false;
+            if (world.CombatPaused || InventoryOpen) return false;
             if (RectTransformUtility.RectangleContainsScreenPoint(boltButton.GetComponent<RectTransform>(), screenPoint))
                 world.ToggleAutomaticSkill(true);
             else if (RectTransformUtility.RectangleContainsScreenPoint(areaButton.GetComponent<RectTransform>(), screenPoint))
@@ -132,9 +142,11 @@ namespace MallowSpellpack
             status.text = $"HP {player.Health}/{player.MaxHealth}     공격 {player.Attack}     방어 {player.Defense}";
             hpFill.rectTransform.sizeDelta = new Vector2(464f * player.Health / player.MaxHealth, 13);
             progress.text = $"처치 {world.Kills}    경험치 {world.Experience}    골드 {world.Gold}    회복 {player.Revivals}";
+            RefreshStage();
             message.text = world.Message;
-            boltButton.interactable = !InventoryOpen && world.BoltRemaining <= 0;
-            areaButton.interactable = !InventoryOpen && world.AreaRemaining <= 0;
+            boltButton.interactable = !world.CombatPaused && !InventoryOpen && world.BoltRemaining <= 0;
+            areaButton.interactable = !world.CombatPaused && !InventoryOpen && world.AreaRemaining <= 0;
+            inventoryButton.interactable = !world.CombatPaused;
             boltText.text = world.BoltTargeting ? "빨간 실선 조준 중\n다시 눌러 취소"
                 : world.BoltRemaining > 0 ? $"물방울  {world.BoltRemaining:0.0}초" : "물방울 [1]\n방향 조준 후 발사";
             areaText.text = world.AreaTargeting ? "위치 선택 중\n다시 눌러 취소" : world.AreaRemaining > 0 ? $"불꽃 장판  {world.AreaRemaining:0.0}초" : "불꽃 장판 [2]\n지역 지정";
@@ -149,6 +161,27 @@ namespace MallowSpellpack
                 itemLabels[i].text = $"{item.name}\n공격 +{item.attack} · HP +{item.health} · 방어 +{item.defense}{bonus}";
                 equipLabels[i].text = world.Inventory.IsEquipped(i) ? "해제" : "배치";
             }
+        }
+        void RefreshStage()
+        {
+            bool bossPhase = world.Phase == BattlePhase.BossIntro || world.Phase == BattlePhase.BossBattle;
+            float ratio;
+            if (bossPhase)
+            {
+                SlimeEnemy boss = world.Boss;
+                string state = world.Phase == BattlePhase.BossIntro ? "보스 등장" : "보스 전투";
+                stageStatus.text = $"스테이지 {world.Stage} · {state}\n보스 HP {(boss != null ? boss.Health : 0)}/{(boss != null ? boss.MaxHealth : 0)}";
+                ratio = boss != null ? (float)boss.Health / boss.MaxHealth : 0;
+            }
+            else
+            {
+                stageStatus.text = world.Phase == BattlePhase.RetryFarming
+                    ? $"스테이지 {world.Stage} · 재도전 {world.ProgressKills}/{world.KillGoal}\n최초 진행 {world.StageKills}/{Mathf.Max(1, world.StageBalance.FirstBossKills)} 유지"
+                    : $"스테이지 {world.Stage} · 보스 도전 {world.ProgressKills}/{world.KillGoal}";
+                ratio = (float)world.ProgressKills / world.KillGoal;
+            }
+            stageFill.color = bossPhase ? new Color(.95f, .35f, .3f) : Blue;
+            stageFill.rectTransform.sizeDelta = new Vector2(464f * Mathf.Clamp01(ratio), 10);
         }
         void OnDestroy() { if (font != null && font.name != "LegacyRuntime") Destroy(font); }
     }

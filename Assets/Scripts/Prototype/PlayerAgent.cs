@@ -39,6 +39,7 @@ namespace MallowSpellpack
         }
         public void Tick(MallowPrototype world, float delta)
         {
+            if (world.CombatPaused) return;
             attackTimer -= delta; hurtTimer -= delta;
             SlimeEnemy target = world.NearestEnemy(transform.position);
             if (target != null)
@@ -66,13 +67,13 @@ namespace MallowSpellpack
         }
         public bool ReceiveDamage(int damage, MallowPrototype world)
         {
-            if (hurtTimer > 0 || damage <= 0) return false;
+            if (world.CombatPaused || hurtTimer > 0 || damage <= 0) return false;
             Health = Mathf.Max(0, Health - damage); hurtTimer = .6f;
             HitCount++;
             world.FlashAt(transform.position, .48f, new Color(1f, .3f, .35f, .55f), .16f);
             if (Health != 0) return true;
             Health = MaxHealth; Revivals++; hurtTimer = 1f;
-            world.Notify("체력 회복 · 진행 상황 유지");
+            world.OnPlayerRevived();
             world.FlashAt(transform.position, 1.1f, new Color(.6f, 1f, .85f, .7f), .4f);
             return true;
         }
