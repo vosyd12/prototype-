@@ -18,6 +18,7 @@ namespace MallowSpellpack.Editor
     {
         const string Pending = "MallowPrototypeChecks.Pending";
         const string Batch = "MallowPrototypeChecks.Batch";
+        const string Background = "MallowPrototypeChecks.Background";
         static readonly List<string> results = new List<string>();
         static readonly List<string> errors = new List<string>();
         static double deadline;
@@ -43,6 +44,8 @@ namespace MallowSpellpack.Editor
         static void Begin(bool batch)
         {
             results.Clear(); errors.Clear(); finishing = false;
+            SessionState.SetBool(Background, Application.runInBackground);
+            Application.runInBackground = true;
             SessionState.SetBool(Batch, batch); SessionState.SetBool(Pending, true);
             deadline = EditorApplication.timeSinceStartup + 90;
             try
@@ -236,6 +239,8 @@ namespace MallowSpellpack.Editor
             hud.ToggleInventory();
             var inputChecks = AimInputChecks(world);
             while (inputChecks.MoveNext()) yield return inputChecks.Current;
+            var autoChecks = AutomaticSkillChecks(world);
+            while (autoChecks.MoveNext()) yield return autoChecks.Current;
             // 화면 확인용으로 전투 장면을 복원한다.
             for (int i = 0; i < 8; i++) world.SpawnEnemy(new Vector2(UnityEngine.Random.Range(-4f, 4f), UnityEngine.Random.Range(-5f, 5f)), (Element)(i % 4 + 1));
             world.Player.MoveSpeed = 2.5f;
@@ -299,6 +304,78 @@ namespace MallowSpellpack.Editor
             finally
             {
                 InputSystem.RemoveDevice(touch); InputSystem.RemoveDevice(keyboard); InputSystem.RemoveDevice(mouse);
+            }
+        }
+        static IEnumerator AutomaticSkillChecks(MallowPrototype world)
+        {
+            foreach (SlimeEnemy enemy in world.Enemies) if (enemy != null) enemy.gameObject.SetActive(false);
+            yield return new WaitForSeconds(Mathf.Max(world.BoltRemaining, world.AreaRemaining) + .1f);
+            var mouse = InputSystem.AddDevice<Mouse>("MallowAutoCheckMouse");
+            var hud = world.GetComponent<PrototypeHud>();
+            var boltButton = world.transform.Find("PrototypeHUD/PortraitHUD/ForwardSkill").GetComponent<Button>();
+            var areaButton = world.transform.Find("PrototypeHUD/PortraitHUD/AreaSkill").GetComponent<Button>();
+            Vector2 boltPoint = RectTransformUtility.WorldToScreenPoint(null, boltButton.transform.position);
+            Vector2 areaPoint = RectTransformUtility.WorldToScreenPoint(null, areaButton.transform.position);
+            try
+            {
+                Require(!world.BoltAutomatic && !world.AreaAutomatic, "스킬 자동 사용은 기본 꺼짐");
+                world.BeginBoltTargeting();
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = boltPoint }.WithButton(MouseButton.Right));
+                yield return null;
+                Require(world.BoltAutomatic && !world.AreaAutomatic && !world.BoltTargeting && world.BoltRemaining == 0,
+                    "버튼 우클릭으로 해당 스킬만 자동 선택·조준 해제, 적이 없으면 쿨다운 대기");
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = areaPoint });
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = areaPoint }.WithButton(MouseButton.Right));
+                yield return null;
+                Require(world.BoltAutomatic && world.AreaAutomatic && world.AreaRemaining == 0,
+                    $"두 스킬 독립 자동 선택 및 대상 없는 장판 대기 (물 {world.BoltAutomatic}, 불 {world.AreaAutomatic}, 쿨다운 {world.AreaRemaining}, 입력 {mouse.position.ReadValue()}, 버튼 {areaButton.transform.position})");
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = areaPoint });
+                world.EnemyHealth = 10000;
+                var target = world.SpawnEnemy(world.Player.transform.position + Vector3.right * 2, Element.Fire);
+                target.Speed = 0;
+                int hp = target.Health;
+                yield return new WaitForSeconds(.3f);
+                Require(world.BoltRemaining > 0 && world.AreaRemaining > 0 && target.Health < hp,
+                    "적 출현 시 자동 물방울·장판 실제 발동과 피해");
+                Require(boltButton.GetComponentInChildren<Text>().text.Contains("[자동]")
+                    && areaButton.GetComponentInChildren<Text>().text.Contains("[자동]"), "두 버튼 자동 상태 표시");
+                float remaining = world.BoltRemaining;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = boltPoint }.WithButton(MouseButton.Right));
+                yield return null;
+                Require(!world.BoltAutomatic && world.AreaAutomatic && world.BoltRemaining > 0 && world.BoltRemaining <= remaining,
+                    "쿨다운 중 우클릭 해제 가능, 다른 스킬과 기존 쿨다운 유지");
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = boltPoint });
+                yield return new WaitForSeconds(world.BoltRemaining + .1f);
+                Require(world.BoltRemaining == 0, "자동 해제한 물방울은 쿨다운 종료 후 재시전하지 않음");
+                world.BeginBoltTargeting();
+                yield return new WaitForSeconds(world.AreaRemaining + .1f);
+                Require(world.AreaRemaining > 0 && world.BoltTargeting, "장판 반복 자동 시전이 다른 스킬 수동 조준을 취소하지 않음");
+                world.CancelTargeting();
+                world.ToggleAutomaticSkill(true);
+                hud.ToggleInventory();
+                remaining = world.AreaRemaining;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = areaPoint }.WithButton(MouseButton.Right));
+                yield return null;
+                Require(world.AreaAutomatic, "인벤토리 뒤 스킬 버튼 우클릭 차단");
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = areaPoint });
+                yield return new WaitForSeconds(Mathf.Max(remaining, world.BoltCooldown) + .2f);
+                Require(world.BoltRemaining > 0 && world.AreaRemaining > 0, "인벤토리 중에도 두 스킬 쿨다운 후 자동 반복");
+                hud.ToggleInventory();
+                target.gameObject.SetActive(false);
+                yield return new WaitForSeconds(Mathf.Max(world.BoltRemaining, world.AreaRemaining) + .1f);
+                Require(world.BoltRemaining == 0 && world.AreaRemaining == 0, "대상이 사라지면 자동 스킬 쿨다운 소비 중단");
+                target = world.SpawnEnemy(world.Player.transform.position + Vector3.right * (world.AreaRange + 1), Element.Fire);
+                target.Speed = 0;
+                yield return null;
+                Require(world.AreaRemaining == 0, "사거리 밖 대상에 장판 자동 시전 대기");
+                target.gameObject.SetActive(false);
+                world.ToggleAutomaticSkill(true); world.ToggleAutomaticSkill(false);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                world.EnemyHealth = 32;
             }
         }
         static void BattleChecks(MallowPrototype world)
@@ -401,6 +478,7 @@ namespace MallowSpellpack.Editor
             File.WriteAllText("Temp/PrototypeChecks/Results.txt", (success ? "PASS" : "FAIL") + "\n"
                 + string.Join("\n", results) + "\n" + detail);
             SessionState.SetBool(Pending, false);
+            Application.runInBackground = SessionState.GetBool(Background, false);
             bool batch = SessionState.GetBool(Batch, false);
             if (success) Debug.Log("MALLOW_PROTOTYPE_CHECKS_PASS\n" + string.Join("\n", results));
             else Debug.LogError("MALLOW_PROTOTYPE_CHECKS_FAIL\n" + detail);

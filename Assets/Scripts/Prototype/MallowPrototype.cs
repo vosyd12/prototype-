@@ -33,6 +33,8 @@ namespace MallowSpellpack
         public int Experience { get; private set; }
         public bool AreaTargeting { get; private set; }
         public bool BoltTargeting { get; private set; }
+        public bool BoltAutomatic { get; private set; }
+        public bool AreaAutomatic { get; private set; }
         public float BoltRemaining => Mathf.Max(0, nextBolt - Time.time);
         public float AreaRemaining => Mathf.Max(0, nextArea - Time.time);
         public string Message { get; private set; }
@@ -88,7 +90,7 @@ namespace MallowSpellpack
             boltPreview.gameObject.SetActive(false);
             hud = gameObject.AddComponent<PrototypeHud>(); hud.Initialize(this);
             for (int i = 0; i < Mathf.Min(6, EnemyLimit); i++) SpawnFromEdge();
-            Notify("자동 전투 중 · 스킬은 아래 버튼으로 직접 사용");
+            Notify("스킬 좌클릭: 수동 조준 · 우클릭: 자동 사용 켜기/끄기");
         }
 
         void FitViewport()
@@ -132,12 +134,15 @@ namespace MallowSpellpack
                 spawnTimer = Mathf.Max(.1f, SpawnInterval); SpawnFromEdge();
             }
             HandleInput();
+            TickAutomaticSkills();
             if (BoltTargeting) RefreshBoltPreview();
             if (Time.unscaledTime > messageUntil) Message = "";
         }
 
         void HandleInput()
         {
+            if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame
+                && hud.TryToggleAutomaticSkill(Mouse.current.position.ReadValue())) return;
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null)
             {
@@ -275,11 +280,16 @@ namespace MallowSpellpack
         public bool CastBolt(Vector2 point)
         {
             if (!BoltTargeting || InventoryOpen || BoltRemaining > 0) return false;
+            if (!FireSkillBolt(point)) return false;
+            CancelTargeting();
+            Notify("물방울 · 지정한 방향으로 발사"); return true;
+        }
+        bool FireSkillBolt(Vector2 point)
+        {
             Vector2 direction = point - (Vector2)Player.transform.position;
             if (direction.sqrMagnitude < .04f) return false;
             if (FireBolt(direction.normalized, Element.Water, BoltPower, 2, 11f) == null) return false;
-            nextBolt = Time.time + BoltCooldown; CancelTargeting();
-            Notify("물방울 · 지정한 방향으로 발사"); return true;
+            nextBolt = Time.time + BoltCooldown; return true;
         }
         public bool BeginAreaTargeting()
         {
@@ -295,14 +305,38 @@ namespace MallowSpellpack
         public bool CastArea(Vector2 point)
         {
             if (!AreaTargeting || InventoryOpen || AreaRemaining > 0) return false;
+            FireSkillArea(point); CancelTargeting();
+            Notify("불꽃 장판 · 지정 범위 피해"); return true;
+        }
+        void FireSkillArea(Vector2 point)
+        {
             Vector2 center = ClampAreaPoint(point);
-            nextArea = Time.time + AreaCooldown; CancelTargeting();
+            nextArea = Time.time + AreaCooldown;
             foreach (SlimeEnemy enemy in enemies)
                 if (enemy != null && enemy.Alive && Vector2.Distance(enemy.transform.position, center) <= AreaRadius + enemy.Radius)
                     enemy.TakeDamage(CombatRules.Damage(Player.Attack, AreaPower, Element.Fire,
                         Player.Bonus, enemy.Resistance), this);
             FlashAt(center, AreaRadius, new Color(1f, .4f, .12f, .6f), .55f);
-            Notify("불꽃 장판 · 지정 범위 피해"); return true;
+        }
+        public void ToggleAutomaticSkill(bool bolt)
+        {
+            if (InventoryOpen) return;
+            if (bolt) { BoltAutomatic = !BoltAutomatic; if (BoltTargeting) CancelTargeting(); }
+            else { AreaAutomatic = !AreaAutomatic; if (AreaTargeting) CancelTargeting(); }
+            bool automatic = bolt ? BoltAutomatic : AreaAutomatic;
+            Notify((bolt ? "물방울" : "불꽃 장판") + (automatic ? " · 자동 사용 켜짐" : " · 자동 사용 꺼짐"));
+        }
+        void TickAutomaticSkills()
+        {
+            if (Time.deltaTime <= 0 || (!BoltAutomatic && !AreaAutomatic)) return;
+            SlimeEnemy target = NearestEnemy(Player.transform.position);
+            if (target == null) return;
+            Vector2 point = target.transform.position;
+            if (BoltAutomatic && !BoltTargeting && BoltRemaining <= 0) FireSkillBolt(point);
+            // 지역 지정 사거리 안에 적이 들어올 때까지 기다린다.
+            if (AreaAutomatic && !AreaTargeting && AreaRemaining <= 0
+                && Vector2.Distance(Player.transform.position, point) <= AreaRange)
+                FireSkillArea(point);
         }
         public void CancelTargeting()
         {
