@@ -1,12 +1,12 @@
-# 보스
+﻿# 보스
 
-갱신일: 2026-10-30. 코드 기준: [대조 가능한 스냅샷](../../기록/2026-10-30-DOCUMENTATION_BEST_PRACTICE_REVIEW.md#코드-기준과-보존-확인). 미커밋 변경을 포함하며 [대조 방법](../../기록/2026-10-30-DOCUMENTATION_FOLLOWUP.md#코드-기준과-대조-방법)을 따른다. 이번 문서 정리에서 새 실행 검증은 하지 않았다.
+갱신일: 2026-10-30. P5 변경 후 관련 모델·월드·HUD·검사 코드 기준은 [장비·배낭 구현 기록](../장비배낭/기록/2026-10-30-BACKPACK_IMPLEMENTATION.md#코드-기준)을 따른다. 바뀌지 않은 코드의 기존 지문은 해당 기록에서 연결한다. 이번 실행 검증은 하지 않았다.
 
-최초 처치 진행·보스 등장·실패 파밍·자동 재도전·다음 스테이지 전환을 관리한다.
+공통 처치 게이지·보스 등장·사망 후 현재 스테이지 재시작·자동 재도전·다음 스테이지 전환을 관리한다.
 
 ## 현재 상태
 
-P6 구현 완료. 사용자 검증 중 사망 후 스테이지 복귀 미동작이 제보됐다. 원인 조사·수정·AI 재현·사용자 최종 승인은 대기 중이다.
+P6 구현 완료. 사용자 확정에 따라 일반 전투·보스전 사망을 같은 스테이지·최대 HP·게이지 0 재시작으로 통일했다. 성장 상태·재화는 보존하며 실행 재확인·사용자 최종 승인은 대기 중이다.
 
 ## 규칙과 구현 범위
 
@@ -22,7 +22,7 @@ P6 구현 완료. 사용자 검증 중 사망 후 스테이지 복귀 미동작�
 - [SlimeEnemy](../../../Assets/Scripts/Prototype/SlimeEnemy.cs)
 - [PrototypeHud.RefreshStage](../../../Assets/Scripts/Prototype/PrototypeHud.cs)
 
-RecordKill/OnPlayerRevived → 단일 전환 요청 → ApplyPendingTransition. 상세 상태 머신·카메라·수치 계산은 ARCHITECTURE.md에서 확인한다.
+PlayerAgent.ReceiveDamage → HandleHealthDepleted → OnPlayerRevived → RequestTransition → ApplyPendingTransition. 처치 전환도 RequestTransition을 사용한다. 상세 상태 머신·카메라·수치 계산은 ARCHITECTURE.md에서 확인한다.
 
 ## 연결 기능
 
@@ -30,7 +30,7 @@ RecordKill/OnPlayerRevived → 단일 전환 요청 → ApplyPendingTransition. 
 
 ## 미해결·확인 필요
 
-- [캐릭터 사망 후 스테이지 재시작 미동작](기록/2026-10-30-PLAYER_DEATH_STAGE_RESTART.md): 사용자 제보 기록. 다음 조사에서 발생 상태와 복귀 경로를 확인한다.
+- [공통 사망 재시작](기록/2026-10-30-UNIFIED_DEATH_RESTART.md): 구현·정적 검토 완료. 일반 전투와 보스전의 반복 사망·게이지 초기화·성장 보존은 실행 확인이 남았다. [이전 진단 기록](기록/2026-10-30-PLAYER_DEATH_STAGE_RESTART.md)은 당시 경위로 보존한다.
 
 P6 실행 확인은 남아 있다. 인벤토리 닫기·쿨다운 보존·임시 외형·카메라 세부 비율은 기획 하단의 확인 필요 사항이며 문서 분류만으로 코드를 바꾸지 않는다.
 

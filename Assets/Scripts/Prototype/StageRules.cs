@@ -8,8 +8,9 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class StageRules
     {
-        [Min(1)] public int FirstBossKills = 100;
-        [Min(1)] public int RetryBossKills = 100;
+        [Min(1), InspectorName("Boss Kills")] public int FirstBossKills = 100;
+        // 기존 직렬화 필드를 보존한다. 사망 후에도 FirstBossKills를 공통 목표로 사용한다.
+        [HideInInspector] public int RetryBossKills = 100;
         [Min(.1f)] public float BossIntroDuration = 1f;
         [Min(1)] public int EnemyAttack = 9;
         [Min(0)] public int EnemyGold = 3, EnemyExperience = 5;

@@ -16,6 +16,12 @@ namespace MallowSpellpack
         GameObject inventoryPanel;
         readonly System.Collections.Generic.List<Text> itemLabels = new System.Collections.Generic.List<Text>();
         readonly System.Collections.Generic.List<Text> equipLabels = new System.Collections.Generic.List<Text>();
+        readonly Button[] bagCells = new Button[9], itemButtons = new Button[3];
+        readonly Text[] cellLabels = new Text[9];
+        Text selectionText, pageText, drawText;
+        Button drawButton, removeButton, previousPage, nextPage;
+        int selectedItem, inventoryPage, inventoryVersion = -1, displayedSelection = -1, displayedPage = -1;
+        int displayedGold = -1;
         RectTransform viewport;
         public bool InventoryOpen => inventoryPanel != null && inventoryPanel.activeSelf;
         static readonly Color Ink = new Color(.12f, .2f, .35f);
@@ -93,22 +99,63 @@ namespace MallowSpellpack
         }
         void BuildInventory()
         {
-            var panel = Panel("InventoryPanel", viewport, Vector2.one * .5f, Vector2.zero, new Vector2(504, 650), new Color(.97f, .98f, 1), true);
+            var panel = Panel("InventoryPanel", viewport, Vector2.one * .5f, Vector2.zero, new Vector2(504, 820), new Color(.97f, .98f, 1), true);
             inventoryPanel = panel.gameObject;
-            Label("Title", panel.transform, "장비 인벤토리", new Vector2(.5f, 1), new Vector2(0, -32), new Vector2(470, 45), 27);
+            Label("Title", panel.transform, "배낭 빌드 · 3×3", new Vector2(.5f, 1), new Vector2(0, -32), new Vector2(470, 45), 27);
             inventoryStats = Label("Stats", panel.transform, "", new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(460, 70), 18);
-            for (int i = 0; i < world.Inventory.Items.Count; i++)
+            for (int i = 0; i < bagCells.Length; i++)
             {
-                int index = i;
-                var row = Panel("Item_" + i, panel.transform, new Vector2(.5f, 1), new Vector2(0, -170 - i * 74), new Vector2(466, 64), Color.white);
-                itemLabels.Add(Label("Item", row.transform, "", Vector2.one * .5f, new Vector2(-48, 0), new Vector2(340, 60), 17, TextAnchor.MiddleLeft));
-                Button("Equip", row.transform, "", Vector2.one * .5f, new Vector2(171, 0), new Vector2(100, 45),
-                    () => { world.ToggleEquipment(index); Refresh(); }, out Text equip);
+                int cell = i;
+                bagCells[i] = Button("Cell_" + i, panel.transform, "", new Vector2(.5f, 1),
+                    new Vector2((i % 3 - 1) * 106, -168 - i / 3 * 68), new Vector2(100, 62),
+                    () => ClickCell(cell % 3, cell / 3), out cellLabels[i]);
+                cellLabels[i].fontSize = 15;
+            }
+            selectionText = Label("Selection", panel.transform, "", new Vector2(.5f, 1), new Vector2(0, -372), new Vector2(470, 58), 17);
+            removeButton = Button("Remove", panel.transform, "선택 오브젝트 제거", new Vector2(.5f, 1), new Vector2(-117, -420), new Vector2(220, 42),
+                () => { world.RemoveEquipment(selectedItem); Refresh(); }, out _);
+            Button("Deselect", panel.transform, "선택 취소", new Vector2(.5f, 1), new Vector2(117, -420), new Vector2(220, 42),
+                () => { selectedItem = 0; Refresh(); }, out _);
+            for (int i = 0; i < itemButtons.Length; i++)
+            {
+                int slot = i;
+                var row = Panel("ItemSlot_" + i, panel.transform, new Vector2(.5f, 1), new Vector2(0, -478 - i * 66), new Vector2(466, 60), Color.white);
+                itemLabels.Add(Label("Item", row.transform, "", Vector2.one * .5f, new Vector2(-48, 0), new Vector2(340, 58), 15, TextAnchor.MiddleLeft));
+                itemButtons[i] = Button("Select", row.transform, "", Vector2.one * .5f, new Vector2(171, 0), new Vector2(100, 42),
+                    () => SelectSlot(slot), out Text equip);
                 equipLabels.Add(equip);
             }
+            previousPage = Button("Previous", panel.transform, "이전", new Vector2(.5f, 1), new Vector2(-170, -662), new Vector2(110, 40),
+                () => { inventoryPage--; Refresh(); }, out _);
+            pageText = Label("Page", panel.transform, "", new Vector2(.5f, 1), new Vector2(0, -662), new Vector2(220, 38), 17);
+            nextPage = Button("Next", panel.transform, "다음", new Vector2(.5f, 1), new Vector2(170, -662), new Vector2(110, 40),
+                () => { inventoryPage++; Refresh(); }, out _);
+            drawButton = Button("Draw", panel.transform, "장비 뽑기 · 30골드", new Vector2(.5f, 1), new Vector2(0, -710), new Vector2(460, 44),
+                () =>
+                {
+                    if (world.DrawEquipment())
+                    {
+                        inventoryPage = (world.Inventory.Items.Count - 1) / itemButtons.Length;
+                        selectedItem = world.Inventory.Items[world.Inventory.Items.Count - 1].Id;
+                    }
+                    Refresh();
+                }, out drawText);
             Button("Close", panel.transform, "전투로 돌아가기", new Vector2(.5f, 0), new Vector2(0, 39), new Vector2(460, 49), ToggleInventory, out _);
-            Label("Hint", panel.transform, "장비는 배치 중에만 적용 · 전투는 계속 진행", new Vector2(.5f, 0), new Vector2(0, 83), new Vector2(470, 30), 16);
             inventoryPanel.SetActive(false);
+        }
+        void SelectSlot(int slot)
+        {
+            int index = inventoryPage * itemButtons.Length + slot;
+            if (index >= world.Inventory.Items.Count) return;
+            int id = world.Inventory.Items[index].Id;
+            selectedItem = selectedItem == id ? 0 : id; Refresh();
+        }
+        void ClickCell(int x, int y)
+        {
+            if (world.CombatPaused) return;
+            if (selectedItem == 0) selectedItem = world.Inventory.AtCell(x, y);
+            else world.PlaceEquipment(selectedItem, x, y);
+            Refresh();
         }
         public void ToggleInventory()
         {
@@ -153,13 +200,55 @@ namespace MallowSpellpack
             boltText.text = (world.BoltAutomatic ? "[자동] " : "[수동] ") + boltText.text;
             areaText.text = (world.AreaAutomatic ? "[자동] " : "[수동] ") + areaText.text;
             if (!InventoryOpen) return;
-            inventoryStats.text = $"배치 {world.Inventory.EquippedCount}/{world.Inventory.Capacity}   공격 {player.Attack}   최대 HP {player.MaxHealth}   방어 {player.Defense}\n물 피해 +{player.Bonus.water:P0}   불 피해 +{player.Bonus.fire:P0}";
+            RefreshInventory();
+        }
+        void RefreshInventory()
+        {
+            EquipmentInventory inventory = world.Inventory;
+            if (displayedGold != world.Gold)
+            {
+                displayedGold = world.Gold;
+                drawText.text = $"뽑기 30골드 · 보유 {world.Gold}골드";
+            }
+            drawButton.interactable = !world.CombatPaused && world.Gold >= EquipmentCatalog.DrawPrice;
+            removeButton.interactable = !world.CombatPaused && inventory.IsPlaced(selectedItem);
+            int pages = Mathf.Max(1, (inventory.Items.Count + itemButtons.Length - 1) / itemButtons.Length);
+            inventoryPage = Mathf.Clamp(inventoryPage, 0, pages - 1);
+            previousPage.interactable = inventoryPage > 0;
+            nextPage.interactable = inventoryPage < pages - 1;
+            foreach (Button cell in bagCells) cell.interactable = !world.CombatPaused;
+            if (inventoryVersion == inventory.Version && displayedSelection == selectedItem && displayedPage == inventoryPage) return;
+            inventory.Stats(out _, out _, out _, out _);
+            inventoryVersion = inventory.Version; displayedSelection = selectedItem; displayedPage = inventoryPage;
+            PlayerAgent player = world.Player;
+            inventoryStats.text = $"사용 칸 {inventory.UsedCells}/9 · 배치 {inventory.EquippedCount}개\n공격 {player.Attack} · 최대 HP {player.MaxHealth} · 방어 {player.Defense}";
+            EquipmentItem selected = inventory.Find(selectedItem);
+            selectionText.text = selected == null ? "보유 장비 선택 → 기준이 될 왼쪽 위 칸 클릭\n속성석은 바로 왼쪽 장비에만 효과 부착"
+                : $"선택: {selected.name} #{selected.Id} · {selected.Definition.Width}×{selected.Definition.Height}\n초록: 배치 가능 · 빨강: 불가 · 효과는 장비별 표시";
+            pageText.text = $"{inventoryPage + 1}/{pages} · 보유 {inventory.Items.Count}개";
+            for (int i = 0; i < bagCells.Length; i++)
+            {
+                int id = inventory.AtCell(i % 3, i / 3);
+                EquipmentItem item = inventory.Find(id);
+                cellLabels[i].text = item == null ? "빈 칸" : $"{item.name}\n#{id}";
+                Color color = item == null ? Color.white : PrototypeVisuals.ElementColor(item.element);
+                if (selected != null) color = inventory.CanPlace(selectedItem, i % 3, i / 3)
+                    ? new Color(.65f, .95f, .7f) : new Color(1f, .7f, .7f);
+                bagCells[i].GetComponent<Image>().color = color;
+            }
             for (int i = 0; i < itemLabels.Count; i++)
             {
-                EquipmentItem item = world.Inventory.Items[i];
-                string bonus = item.elementalBonus > 0 ? (item.element == Element.Water ? " · 물" : " · 불") + $" +{item.elementalBonus:P0}" : "";
-                itemLabels[i].text = $"{item.name}\n공격 +{item.attack} · HP +{item.health} · 방어 +{item.defense}{bonus}";
-                equipLabels[i].text = world.Inventory.IsEquipped(i) ? "해제" : "배치";
+                int index = inventoryPage * itemButtons.Length + i;
+                itemButtons[i].transform.parent.gameObject.SetActive(index < inventory.Items.Count);
+                if (index >= inventory.Items.Count) continue;
+                EquipmentItem item = inventory.Items[index];
+                ElementValues effect = inventory.Attachment(item.Id);
+                string stats = item.Definition.Kind == EquipmentKind.Stone
+                    ? $"왼쪽 장비에 {(item.element == Element.Water ? "물" : "불")} +10%p → #{inventory.StoneTarget(item.Id)}"
+                    : item.Definition.Kind == EquipmentKind.Pet ? "펫 · 전투 효과 미정 · 속성석 부착 대상 아님"
+                    : $"공격 +{item.attack} HP +{item.health} 방어 +{item.defense} · 부착 물 {effect.water:P0}/불 {effect.fire:P0}";
+                itemLabels[i].text = $"{item.name} #{item.Id} ({item.Definition.Width}×{item.Definition.Height})\n{stats}";
+                equipLabels[i].text = selectedItem == item.Id ? "선택됨" : inventory.IsPlaced(item.Id) ? "배치됨" : "선택";
             }
         }
         void RefreshStage()
@@ -175,9 +264,7 @@ namespace MallowSpellpack
             }
             else
             {
-                stageStatus.text = world.Phase == BattlePhase.RetryFarming
-                    ? $"스테이지 {world.Stage} · 재도전 {world.ProgressKills}/{world.KillGoal}\n최초 진행 {world.StageKills}/{Mathf.Max(1, world.StageBalance.FirstBossKills)} 유지"
-                    : $"스테이지 {world.Stage} · 보스 도전 {world.ProgressKills}/{world.KillGoal}";
+                stageStatus.text = $"스테이지 {world.Stage} · 보스 도전 {world.ProgressKills}/{world.KillGoal}";
                 ratio = (float)world.ProgressKills / world.KillGoal;
             }
             stageFill.color = bossPhase ? new Color(.95f, .35f, .3f) : Blue;

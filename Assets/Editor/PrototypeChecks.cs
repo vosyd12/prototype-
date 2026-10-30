@@ -114,6 +114,58 @@ namespace MallowSpellpack.Editor
             inventory.Stats(out attack, out health, out defense, out value);
             Require(attack == 0 && health == 0 && defense == 0 && value.water == 0, "해제 후 스탯과 속성 보너스 완전 복원");
             Require(!inventory.Toggle(-1) && !inventory.Toggle(4), "잘못된 인벤토리 인덱스 거부");
+            BackpackChecks();
+        }
+        static void BackpackChecks()
+        {
+            var bag = new EquipmentInventory();
+            int staff = bag.Add(new EquipmentItem(EquipmentCatalog.At(0)));
+            int pet = bag.Add(new EquipmentItem(EquipmentCatalog.At(1)));
+            int shoes = bag.Add(new EquipmentItem(EquipmentCatalog.At(2)));
+            int water = bag.Add(new EquipmentItem(EquipmentCatalog.At(3)));
+            int fire = bag.Add(new EquipmentItem(EquipmentCatalog.At(4)));
+            Require(bag.Place(staff, 0, 0) && bag.AtCell(0, 1) == staff, "세로 지팡이의 두 칸에 동일 개별 ID 기록");
+            Require(!bag.Place(pet, 0, 0) && !bag.Place(staff, 2, 2) && !bag.Place(staff, int.MaxValue, 0)
+                && bag.AtCell(0, 0) == staff && bag.AtCell(0, 1) == staff, "겹침·경계·과도한 좌표 거부와 실패 시 원래 배치 보존");
+            Require(bag.Place(water, 1, 0) && bag.Place(fire, 1, 1)
+                && bag.StoneTarget(water) == staff && bag.StoneTarget(fire) == staff, "두 속성석이 바로 왼쪽의 같은 다칸 지팡이에 부착");
+            bag.Stats(out int attack, out int hp, out int defense, out ElementValues bonus);
+            Require(attack == 5 && hp == 0 && defense == 0 && Mathf.Approximately(bonus.water, .1f)
+                && Mathf.Approximately(bonus.fire, .1f), "속성석 독립 스탯 없이 공격 출처 지팡이의 물·불 부착만 반영");
+            int secondWater = bag.Add(new EquipmentItem(EquipmentCatalog.At(3)));
+            Require(bag.Remove(fire) && bag.Place(secondWater, 1, 1), "같은 속성석을 다른 접촉 칸에 배치");
+            bag.Stats(out _, out _, out _, out bonus);
+            Require(Mathf.Approximately(bonus.water, .2f) && bonus.fire == 0, "같은 대상의 물 효과는 속성석당 1회 합산");
+            bag.Remove(secondWater);
+            int version = bag.Version;
+            bag.Stats(out _, out _, out _, out _);
+            Require(bag.Version == version && bag.AttackSourceId == staff, "조회로 배치 버전이나 공격 출처를 변경하지 않음");
+            Require(bag.Remove(staff) && bag.StoneTarget(water) == 0, "대상 제거 시 속성석 연결 해제");
+            bag.Stats(out attack, out _, out _, out bonus);
+            Require(attack == 0 && bonus.water == 0 && bonus.fire == 0, "속성석만 배치하면 전역 공격 효과 없음");
+            Require(bag.Remove(water) && bag.Remove(fire) && bag.Place(shoes, 0, 0) && bag.Place(water, 2, 0), "가로 신발 오른쪽 속성석 배치");
+            bag.Stats(out _, out _, out defense, out bonus);
+            Require(bag.StoneTarget(water) == shoes && Mathf.Approximately(bag.Attachment(shoes).water, .1f)
+                && defense == 3 && bonus.water == 0, "신발 부착 정보를 지팡이 공격 보너스로 전파하지 않음");
+            Require(bag.Remove(shoes) && bag.Remove(water) && bag.Place(pet, 0, 0) && bag.Place(water, 2, 0)
+                && bag.StoneTarget(water) == 0, "2×2 펫은 공간을 차지하지만 속성석 대상에서 제외");
+            bag.Stats(out attack, out hp, out defense, out bonus);
+            Require(attack == 0 && hp == 0 && defense == 0 && bonus.water == 0, "효과 미정인 펫에 장비 스탯을 부여하지 않음");
+            Require(bag.Remove(pet) && bag.Place(fire, 1, 0) && bag.StoneTarget(water) == 0, "속성석끼리 효과를 전파하지 않음");
+            int duplicate = bag.Add(new EquipmentItem(EquipmentCatalog.At(0)));
+            Require(duplicate != staff && bag.Find(duplicate).Definition == bag.Find(staff).Definition, "중복 종류도 개별 ID로 보존하고 종류 정의만 공유");
+            var sources = new EquipmentInventory();
+            int firstStaff = sources.Add(new EquipmentItem(EquipmentCatalog.At(0)));
+            int secondStaff = sources.Add(new EquipmentItem(EquipmentCatalog.At(0)));
+            int sourceStone = sources.Add(new EquipmentItem(EquipmentCatalog.At(3)));
+            Require(sources.Place(firstStaff, 0, 0) && sources.Place(secondStaff, 1, 0)
+                && sources.Place(sourceStone, 2, 0), "복수 지팡이의 대상별 부착 배치");
+            sources.Stats(out _, out _, out _, out bonus);
+            Require(sources.AttackSourceId == firstStaff && bonus.water == 0
+                && Mathf.Approximately(sources.Attachment(secondStaff).water, .1f), "다른 지팡이 부착을 현재 공격 출처로 전파하지 않음");
+            sources.Remove(firstStaff);
+            sources.Stats(out _, out _, out _, out bonus);
+            Require(sources.AttackSourceId == secondStaff && Mathf.Approximately(bonus.water, .1f), "공격 출처 변경 시 새 지팡이 부착 적용");
         }
         static IEnumerator Smoke(MallowPrototype world)
         {
@@ -223,11 +275,16 @@ namespace MallowSpellpack.Editor
             world.ToggleEquipment(0); world.ToggleEquipment(1);
             int attackBefore = world.Player.Attack;
             int goldBefore = world.Gold, xpBefore = world.Experience, countBefore = world.Kills;
+            int stageBeforeDeath = world.Stage;
             yield return new WaitForSeconds(.7f);
             world.Player.ReceiveDamage(100000, world);
             Require(world.Player.Revivals > 0 && world.Player.Health == world.Player.MaxHealth, "HP 0 시 즉시 최대 체력 회복");
             Require(world.Gold == goldBefore && world.Experience == xpBefore && world.Kills == countBefore && world.Player.Attack == attackBefore
                 && world.Inventory.IsEquipped(0), "사망 후 자원·처치·장비·능력치 유지");
+            yield return null; // 적 순회 밖에서 예약된 스테이지 재시작을 적용한다.
+            Require(world.Stage == stageBeforeDeath && world.Phase == BattlePhase.Farming
+                && world.ProgressKills == 0 && world.Player.Health == world.Player.MaxHealth
+                && (contact == null || !contact.gameObject.activeSelf), "일반 전투 사망 후 같은 스테이지·게이지 0·최대 HP·기존 적 정리");
             world.ToggleEquipment(0); world.ToggleEquipment(1);
             Require(world.Player.Attack == world.Player.BaseAttack && world.Player.MaxHealth == world.Player.BaseHealth, "실행 중 장비 해제 후 기본 스탯 복원");
             yield return new WaitForSeconds(world.BoltRemaining + .05f);

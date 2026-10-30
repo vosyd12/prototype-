@@ -33,7 +33,7 @@ namespace MallowSpellpack
         public void Recalculate(EquipmentInventory inventory)
         {
             inventory.Stats(out int attack, out int health, out int defense, out ElementValues bonus);
-            Attack = BaseAttack + attack; MaxHealth = BaseHealth + health;
+            Attack = BaseAttack + attack; MaxHealth = Mathf.Max(1, BaseHealth + health);
             Defense = BaseDefense + defense; Bonus = bonus;
             Health = Mathf.Min(Health, MaxHealth); // 장착 반복으로 회복하지 않는다.
         }
@@ -71,11 +71,14 @@ namespace MallowSpellpack
             Health = Mathf.Max(0, Health - damage); hurtTimer = .6f;
             HitCount++;
             world.FlashAt(transform.position, .48f, new Color(1f, .3f, .35f, .55f), .16f);
-            if (Health != 0) return true;
+            if (Health == 0) HandleHealthDepleted(world);
+            return true;
+        }
+        void HandleHealthDepleted(MallowPrototype world)
+        {
             Health = MaxHealth; Revivals++; hurtTimer = 1f;
             world.OnPlayerRevived();
             world.FlashAt(transform.position, 1.1f, new Color(.6f, 1f, .85f, .7f), .4f);
-            return true;
         }
     }
 }

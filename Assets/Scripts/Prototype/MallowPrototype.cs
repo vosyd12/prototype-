@@ -20,8 +20,8 @@ namespace MallowSpellpack
         [Min(.1f)] public float BoltCooldown = 2f;
         [Min(.1f)] public float AreaCooldown = 4f;
         public float BoltPower = 2f, AreaPower = 2.5f, AreaRadius = 1.8f, AreaRange = 7f;
-        [Header("임시 장비 배치 한도 / 시작 장비는 검증용 지급")]
-        [Min(1)] public int EquipmentCapacity = 3;
+        // 이전 직렬화 값을 보존한다. 실제 배치는 EquipmentInventory의 3×3 공간을 사용한다.
+        [HideInInspector] public int EquipmentCapacity = 3;
         [Header("P6 스테이지·보스 임시 밸런스")]
         public StageRules StageBalance = new StageRules();
 
@@ -40,9 +40,8 @@ namespace MallowSpellpack
         public SlimeEnemy Boss { get; private set; }
         public bool Farming => Phase == BattlePhase.Farming || Phase == BattlePhase.RetryFarming;
         public bool CombatPaused => Phase == BattlePhase.BossIntro || pendingTransition != Transition.None;
-        public int ProgressKills => Phase == BattlePhase.RetryFarming ? RetryKills : StageKills;
-        public int KillGoal => Mathf.Max(1, Phase == BattlePhase.RetryFarming
-            ? StageBalance.RetryBossKills : StageBalance.FirstBossKills);
+        public int ProgressKills => StageKills;
+        public int KillGoal => Mathf.Max(1, StageBalance.FirstBossKills);
         public bool AreaTargeting { get; private set; }
         public bool BoltTargeting { get; private set; }
         public bool BoltAutomatic { get; private set; }
@@ -55,7 +54,7 @@ namespace MallowSpellpack
         public int CreatedBulletCount { get; private set; }
         public int ActiveBulletCount => activeBullets.Count;
 
-        enum Transition { None, BossIntro, RetryFarming, NextStage }
+        enum Transition { None, BossIntro, RestartStage, NextStage }
         Transition pendingTransition;
         readonly List<SlimeEnemy> enemies = new List<SlimeEnemy>();
         readonly List<RaycastResult> uiHits = new List<RaycastResult>();
@@ -91,12 +90,8 @@ namespace MallowSpellpack
             BattleCamera.backgroundColor = new Color(.88f, .94f, .94f);
             FitViewport();
             BuildFloor();
-            Inventory = new EquipmentInventory(EquipmentCapacity);
-            Inventory.Add(new EquipmentItem("수습 지팡이", 5, 0, 0));
-            Inventory.Add(new EquipmentItem("포근한 망토", 0, 40, 0));
-            Inventory.Add(new EquipmentItem("튼튼한 부적", 0, 0, 3));
-            Inventory.Add(new EquipmentItem("물빛 장식", 2, 0, 0, Element.Water, .35f));
-            Inventory.Add(new EquipmentItem("불꽃 장식", 2, 0, 0, Element.Fire, .35f));
+            Inventory = new EquipmentInventory();
+            for (int i = 0; i < EquipmentCatalog.Count; i++) Inventory.Add(new EquipmentItem(EquipmentCatalog.At(i)));
             var playerObject = new GameObject("Player");
             playerObject.transform.SetParent(runtimeRoot, false);
             Player = playerObject.AddComponent<PlayerAgent>(); Player.Initialize(this);
@@ -380,8 +375,29 @@ namespace MallowSpellpack
         public bool ToggleEquipment(int index)
         {
             if (CombatPaused) return false;
-            if (!Inventory.Toggle(index)) { Notify("장비 배치 한도가 가득 찼어. 다른 장비를 해제해줘."); return false; }
+            if (!Inventory.Toggle(index)) { Notify("장비를 배치할 빈 공간이 없어."); return false; }
             Player.Recalculate(Inventory); return true;
+        }
+        public bool PlaceEquipment(int id, int x, int y)
+        {
+            if (CombatPaused) return false;
+            if (!Inventory.Place(id, x, y)) { Notify("경계 또는 다른 장비와 겹쳐 배치할 수 없어."); return false; }
+            Player.Recalculate(Inventory); return true;
+        }
+        public bool RemoveEquipment(int id)
+        {
+            if (CombatPaused || !Inventory.Remove(id)) return false;
+            Player.Recalculate(Inventory); return true;
+        }
+        public bool DrawEquipment()
+        {
+            if (CombatPaused) return false;
+            if (Gold < EquipmentCatalog.DrawPrice) { Notify("장비 뽑기에 골드 30이 필요해."); return false; }
+            EquipmentDefinition definition = EquipmentCatalog.At(Random.Range(0, EquipmentCatalog.Count));
+            if (Inventory.Add(new EquipmentItem(definition)) == 0) return false;
+            Gold -= EquipmentCatalog.DrawPrice;
+            Notify($"{definition.Name} 획득! 보유 목록에서 배치해줘.");
+            return true;
         }
         internal void RecordKill(SlimeEnemy enemy)
         {
@@ -391,18 +407,36 @@ namespace MallowSpellpack
             Experience = StageRules.Add(Experience, enemy.ExperienceReward);
             if (enemy.IsBoss)
             {
-                if (Phase == BattlePhase.BossBattle && enemy == Boss) pendingTransition = Transition.NextStage;
+                if (Phase == BattlePhase.BossBattle && enemy == Boss) RequestTransition(Transition.NextStage);
                 return;
             }
             if (!Farming) return;
-            if (Phase == BattlePhase.RetryFarming) RetryKills = Mathf.Min(KillGoal, StageRules.Add(RetryKills, 1));
-            else StageKills = Mathf.Min(KillGoal, StageRules.Add(StageKills, 1));
-            if (ProgressKills >= KillGoal) pendingTransition = Transition.BossIntro;
+            StageKills = Mathf.Min(KillGoal, StageRules.Add(StageKills, 1));
+            if (ProgressKills >= KillGoal) RequestTransition(Transition.BossIntro);
         }
         public void OnPlayerRevived()
         {
-            if (Phase == BattlePhase.BossBattle) pendingTransition = Transition.RetryFarming;
-            else Notify("체력 회복 · 진행 상황 유지");
+            Debug.Log($"[HP 0 복귀] stage={Stage}, phase={Phase}, pending={pendingTransition}, boss={Boss != null}, HP={Player.Health}/{Player.MaxHealth}, revivals={Player.Revivals}", this);
+            if (Phase == BattlePhase.BossIntro)
+            {
+                Debug.LogWarning($"[HP 0 복귀] 피해가 차단되어야 하는 등장 연출 중 복귀 요청. stage={Stage}, pending={pendingTransition}", this);
+                return;
+            }
+            if (Phase == BattlePhase.BossBattle && (Boss == null || !Boss.Alive || !enemies.Contains(Boss)))
+                Debug.LogWarning($"[HP 0 복귀] 보스 전투 상태와 보스 등록이 일치하지 않음. stage={Stage}, pending={pendingTransition}", this);
+            else if (Farming && Boss != null)
+                Debug.LogWarning($"[HP 0 복귀] 파밍 상태에 보스가 남아 있음. stage={Stage}, phase={Phase}", this);
+            RequestTransition(Transition.RestartStage);
+        }
+        void RequestTransition(Transition transition)
+        {
+            if (pendingTransition != Transition.None)
+            {
+                if (pendingTransition != transition)
+                    Debug.LogWarning($"[전투 전환] 충돌한 요청을 무시함. stage={Stage}, phase={Phase}, pending={pendingTransition}, requested={transition}", this);
+                return;
+            }
+            pendingTransition = transition;
         }
         bool ApplyPendingTransition()
         {
@@ -427,17 +461,17 @@ namespace MallowSpellpack
                 if (transition == Transition.NextStage)
                 {
                     Stage = StageRules.Add(Stage, 1);
-                    StageKills = RetryKills = 0;
-                    Phase = BattlePhase.Farming;
                     Notify($"보스 처치! · 스테이지 {Stage} 진입");
                 }
                 else
                 {
-                    RetryKills = 0;
-                    Phase = BattlePhase.RetryFarming;
-                    Notify($"보스 도전 실패 · 일반 적 {KillGoal}마리 처치 후 자동 재도전");
+                    Notify($"스테이지 {Stage} 재시작 · 보스 도전 게이지 초기화");
                 }
+                StageKills = RetryKills = 0;
+                Phase = BattlePhase.Farming;
                 SpawnInitialEnemies();
+                if (transition == Transition.RestartStage)
+                    Debug.Log($"[HP 0 복귀 완료] stage={Stage}, phase={Phase}, HP={Player.Health}/{Player.MaxHealth}, firstKills={StageKills}, retryKills={RetryKills}, enemies={enemies.Count}", this);
             }
             return true;
         }

@@ -1,44 +1,35 @@
-# 장비배낭
+﻿# 장비배낭
 
-갱신일: 2026-10-30. 코드 기준: [대조 가능한 스냅샷](../../기록/2026-10-30-DOCUMENTATION_BEST_PRACTICE_REVIEW.md#코드-기준과-보존-확인). 미커밋 변경을 포함하며 [대조 방법](../../기록/2026-10-30-DOCUMENTATION_FOLLOWUP.md#코드-기준과-대조-방법)을 따른다. 이번 문서 정리에서 새 실행 검증은 하지 않았다.
+갱신일: 2026-10-30. 코드 기준·요청 근거는 [구현 기록](기록/2026-10-30-BACKPACK_IMPLEMENTATION.md#코드-기준)을 따른다. 합의한 초기 범위는 구현·정적 검토 완료이며 컴파일·실행·사용자 최종 승인은 미실시다.
 
-장비 보유·배치·해제와 배낭 빌드, 속성석 관련 범위를 관리한다.
+## 현재 상태와 범위
 
-## 현재 상태
+P5 일부 구현. 5종 뽑기·개별 보유 ID·3×3 고정 형태 배치/이동/제거·왼쪽 장비 시너지·공격 출처 연결·보유 페이지 UI를 구현했다. 영구 강화 연결, 추가 버프/디버프, 펫 행동, 회전, 저장은 미구현이다.
 
-P5 일부 구현. 시작 장비 5개·개수 한도 3개 배치와 스탯 재계산은 구현됐고 뽑기·공간 배치·속성석 시너지는 미구현이다.
+[현행 규칙](../../../GAME_DESIGN.md#6-영구-강화배낭-장비골드-경제) · [남은 결정](../../../GAME_DESIGN.md#결정-대기) · [P5](../../../MILESTONES.md#p5-장비-뽑기와-배낭-빌드--일부-구현)
 
-## 규칙과 구현 범위
-
-[현행 기획](../../../GAME_DESIGN.md#6-영구-강화배낭-장비골드-경제) · [미확정·보류 사항](../../../GAME_DESIGN.md#11-미확정보류검토-사항) · [관련 마일스톤](../../../MILESTONES.md#p5-장비-뽑기와-배낭-빌드--일부-구현)
-
-현재 수치·규칙은 기획서에서 확인한다. 이 문서는 기획 전체를 복제하거나 후속 기능의 구현 순서를 확정하지 않는다.
+속성석은 장비별로만 효과를 부착한다. 신발 등 다른 장비에 붙은 효과를 캐릭터 전체 공격으로 전파하지 않으며, 2×2 슬라임은 장비가 아닌 펫으로 분류한다. 초기 형태·뽑기·수치는 현행 기획에서 확인한다.
 
 ## 코드와 처리 흐름
 
-- [EquipmentInventory](../../../Assets/Scripts/Prototype/CombatRules.cs)
-- [PlayerAgent.Recalculate](../../../Assets/Scripts/Prototype/PlayerAgent.cs)
-- [MallowPrototype.ToggleEquipment](../../../Assets/Scripts/Prototype/MallowPrototype.cs)
-- [PrototypeHud.BuildInventory](../../../Assets/Scripts/Prototype/PrototypeHud.cs)
+- [CombatRules.cs](../../../Assets/Scripts/Prototype/CombatRules.cs): 종류 정의·분류 enum·개별 보유·격자·대상별 부착·캐시.
+- [MallowPrototype](../../../Assets/Scripts/Prototype/MallowPrototype.cs): 시작 지급·골드 뽑기·배치/제거 진입점과 정지 상태 검사.
+- [PlayerAgent.Recalculate](../../../Assets/Scripts/Prototype/PlayerAgent.cs): 배치 스탯과 공격 출처 속성 효과 반영, 장착 회복 방지.
+- [PrototypeHud](../../../Assets/Scripts/Prototype/PrototypeHud.cs): 9칸·선택/이동/제거·보유 페이지·뽑기 결과 표시.
+- [SpellBolt](../../../Assets/Scripts/Prototype/SpellBolt.cs): 생성 당시 공격력·속성 효과 복사. 범위 스킬은 월드의 기존 피해 경로 사용.
 
-ToggleEquipment → EquipmentInventory.Toggle → PlayerAgent.Recalculate. 현재 개수 한도는 공간 인접·아이템 형태 판정의 구현을 뜻하지 않는다.
+배치 확정 → 경계/겹침 검사 → 버전/dirty 갱신 → 장비별 부착·스탯 재계산 → 플레이어/UI 반영. 뽑기와 보유는 배치와 분리한다. 자세한 방식·선택 이유·계산 비용은 [현재 구조](ARCHITECTURE.md)를 따른다.
 
-## 연결 기능
+## 조작과 남은 확인
+
+`SampleScene`에서 인벤토리를 열고 보유 오브젝트를 선택한 뒤 왼쪽 위 기준 칸을 누른다. 초록은 배치 가능, 빨강은 불가다. 선택 취소 후 배치된 칸을 누르면 해당 오브젝트를 선택할 수 있다. 제거 버튼은 보유를 삭제하지 않고 배치만 해제한다. 뽑기 결과는 새 보유 페이지에서 선택된다.
+
+[검증 상태·수동 확인](VALIDATION.md)을 따른다. 현재 단일 공격 경로는 가장 먼저 획득한 배치 지팡이의 부착 효과만 사용한다. 신발의 별도 속성 발동·펫 효과·복수 지팡이 독립 공격은 미정이다. 기본 공격의 무속성을 속성석으로 자동 변환하지 않는다.
+
+## 연결 기능과 기록
 
 [영구강화](../영구강화/README.md) · [보상전리품](../보상전리품/README.md) · [스킬](../스킬/README.md) · [보스](../보스/README.md) · [저장오프라인](../저장오프라인/README.md)
 
-## 미해결·확인 필요
+[초기 설계 당시 기록](기록/2026-10-30-BACKPACK_DESIGN.md) · [추가 확정·구현·정적 검토](기록/2026-10-30-BACKPACK_IMPLEMENTATION.md) · [프로젝트 검증 표](../../기록/MILESTONE_VALIDATION.md)
 
-뽑기 가격·확률·중복, 배낭 크기·인접·확장, 속성석 획득·효과와 전리품 활용은 기획 하단을 따른다. 개수 한도 3개는 현행 임시 기준이다.
-
-## 검증과 기록
-
-[프로젝트 검증 상태](../../기록/MILESTONE_VALIDATION.md) · [당시 공통 검증 기록](../../기록/2026-10-29-PROTOTYPE_VALIDATION.md)
-
-개별 기능의 새로운 실행 결과나 조치 기록은 실제 작업이 생길 때 추가한다. 이전 날짜의 결과를 현재 전체 코드의 통과로 표시하지 않는다.
-
-## 후속 후보
-
-[C-007](../../../MILESTONES.md#3-추가개선-후보) · [C-012](../../../MILESTONES.md#3-추가개선-후보)
-
-후보 등록·폴더 생성은 착수 승인이 아니다. 현재 요청의 범위를 넘어 자동으로 다음 기능을 시작하지 않는다.
+[C-007 배낭 확장](../../../MILESTONES.md#3-추가개선-후보)과 [C-012 추가 시너지/디버프](../../../MILESTONES.md#3-추가개선-후보)는 후보와 근거를 보존한다. 현재 구현한 왼쪽 부착을 전체 미구현 후보로 되돌리지 않으며, 후보를 자동으로 구현하지 않는다.
