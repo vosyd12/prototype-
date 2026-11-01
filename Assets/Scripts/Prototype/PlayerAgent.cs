@@ -6,14 +6,26 @@ namespace MallowSpellpack
     {
         public int BaseAttack = 12, BaseHealth = 100, BaseDefense;
         public float MoveSpeed = 2.5f, AttackInterval = .85f, AttackRange = 3.2f;
-        public int Attack { get; private set; }
-        public int MaxHealth { get; private set; }
-        public int Defense { get; private set; }
-        public int Health { get; private set; }
-        public int Revivals { get; private set; }
-        public int HitCount { get; private set; }
+        private readonly CharacterState state = new CharacterState();
+        public int Attack => state.Stats.Attack;
+        public int MaxHealth => state.Stats.MaxHealth;
+        public int Defense => state.Stats.Defense;
+        public int Health => state.Health;
+        public CharacterStatsDto Stats => state.Stats;
+        private PermanentProgression permanent;
+        public int Revivals
+        {
+            get; private set;
+        }
+        public int HitCount
+        {
+            get; private set;
+        }
         public bool IsHurt => hurtTimer > 0;
-        public ElementValues Bonus { get; private set; }
+        public ElementValues Bonus
+        {
+            get; private set;
+        }
         public Vector2 Facing { get; private set; } = Vector2.up;
         public float Radius => .4f;
         float attackTimer, hurtTimer;
@@ -28,29 +40,50 @@ namespace MallowSpellpack
             for (int i = -1; i <= 1; i += 2)
                 world.Visuals.Shape("Eye", transform, new Vector3(i * .11f, .19f, 0), new Vector2(.06f, .1f), new Color(.12f, .15f, .28f), 22);
             facingMarker = world.Visuals.Shape("Facing", transform, Vector3.up * .8f, new Vector2(.13f, .3f), new Color(.98f, .76f, .2f), 23, false).transform;
-            Recalculate(world.Inventory); Health = MaxHealth;
+            permanent = world.Permanent;
+            Recalculate(world.Inventory);
+            state.SetHealth(MaxHealth);
         }
         public void Recalculate(EquipmentInventory inventory)
         {
             inventory.Stats(out int attack, out int health, out int defense, out ElementValues bonus);
-            Attack = BaseAttack + attack; MaxHealth = Mathf.Max(1, BaseHealth + health);
-            Defense = BaseDefense + defense; Bonus = bonus;
-            Health = Mathf.Min(Health, MaxHealth); // 장착 반복으로 회복하지 않는다.
+            CharacterStatsDto investment = permanent == null ? default : permanent.BonusStats;
+            state.SetStats(new CharacterStatsDto
+            {
+                Attack = Sum(BaseAttack, attack, investment.Attack),
+                MaxHealth = Sum(BaseHealth, health, investment.MaxHealth),
+                Defense = Sum(BaseDefense, defense, investment.Defense)
+            });
+            Bonus = bonus;
         }
+
+        private static int Sum(int basis, int equipment, int investment)
+        {
+            return (int)System.Math.Min(int.MaxValue, System.Math.Max(0, (long)basis + equipment + investment));
+        }
+
+        public void RestoreHealth(int amount) => state.RestoreHealth(amount);
+        public void LoadHealth(int value) => state.SetHealth(Mathf.Max(1, value));
         public void Tick(MallowPrototype world, float delta)
         {
-            if (world.CombatPaused) return;
-            attackTimer -= delta; hurtTimer -= delta;
+            if (world.CombatPaused)
+                return;
+            attackTimer -= delta;
+            hurtTimer -= delta;
             SlimeEnemy target = world.NearestEnemy(transform.position);
             if (target != null)
             {
                 Vector2 toTarget = target.transform.position - transform.position;
                 float distance = toTarget.magnitude;
-                if (distance > .01f) Facing = toTarget / distance;
+                if (distance > .01f)
+                    Facing = toTarget / distance;
                 Vector2 movement;
-                if (distance > 2.3f) movement = Facing;
-                else if (distance < 1.5f) movement = -Facing;
-                else movement = new Vector2(-Facing.y, Facing.x) * .45f;
+                if (distance > 2.3f)
+                    movement = Facing;
+                else if (distance < 1.5f)
+                    movement = -Facing;
+                else
+                    movement = new Vector2(-Facing.y, Facing.x) * .45f;
                 Vector2 next = (Vector2)transform.position + movement * (MoveSpeed * delta);
                 transform.position = world.ClampToArena(next);
                 if (distance <= AttackRange && attackTimer <= 0)
@@ -67,16 +100,22 @@ namespace MallowSpellpack
         }
         public bool ReceiveDamage(int damage, MallowPrototype world)
         {
-            if (world.CombatPaused || hurtTimer > 0 || damage <= 0) return false;
-            Health = Mathf.Max(0, Health - damage); hurtTimer = .6f;
+            if (world.CombatPaused || hurtTimer > 0 || damage <= 0)
+                return false;
+            state.SetHealth(Mathf.Max(0, Health - damage));
+            hurtTimer = .6f;
+            world.MarkProgressChanged();
             HitCount++;
             world.FlashAt(transform.position, .48f, new Color(1f, .3f, .35f, .55f), .16f);
-            if (Health == 0) HandleHealthDepleted(world);
+            if (Health == 0)
+                HandleHealthDepleted(world);
             return true;
         }
         void HandleHealthDepleted(MallowPrototype world)
         {
-            Health = MaxHealth; Revivals++; hurtTimer = 1f;
+            state.SetHealth(MaxHealth);
+            Revivals++;
+            hurtTimer = 1f;
             world.OnPlayerRevived();
             world.FlashAt(transform.position, 1.1f, new Color(.6f, 1f, .85f, .7f), .4f);
         }

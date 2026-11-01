@@ -1,0 +1,169 @@
+{
+    "SchemaVersion": 1,
+    "ContentVersion": "2026-11-01.1",
+    "SourceHash": "9b599f8a90abd14ad89f90eb7112eaca461925e30a57c3ace4ec52f82b02df6f",
+    "DrawPrice": 30,
+    "HealOnHealthUpgrade": true,
+    "RestoreBossBattle": false,
+    "Player": {
+        "Attack": 12,
+        "MaxHealth": 100,
+        "Defense": 0
+    },
+    "Enemy": {
+        "Health": 32,
+        "Speed": 1.100000023841858,
+        "SpawnInterval": 1.2000000476837159
+    },
+    "Stage": {
+        "FirstBossKills": 30,
+        "KillsPerStage": 1,
+        "RetryBossKills": 100,
+        "BossIntroDuration": 1.0,
+        "EnemyAttack": 9,
+        "EnemyGold": 3,
+        "EnemyExperience": 5,
+        "HealthGrowth": 0.15,
+        "AttackGrowth": 0.1,
+        "RewardGrowth": 0.1,
+        "BossHealthMultiplier": 15.0,
+        "BossAttackMultiplier": 3.0,
+        "BossRewardMultiplier": 10.0
+    },
+    "LevelUp": {
+        "FirstExperienceCost": 70,
+        "ExperienceIncrement": 70,
+        "ExperienceCorrection": 0.009999999776482582,
+        "RankPower": [
+            1.0,
+            1.100000023841858,
+            1.2000000476837159,
+            1.2999999523162842,
+            1.399999976158142
+        ],
+        "FallbackGold": 10,
+        "SelectionTimingConfigured": true,
+        "CardEntranceDuration": 0.6000000238418579,
+        "CardToolsConfigured": true,
+        "DeletesPerChoice": 1,
+        "ExclusionsPerChoice": 1,
+        "RedistributionConfigured": true
+    },
+    "Skills": [
+        {
+            "Id": 0,
+            "Name": "물방울",
+            "Element": 1,
+            "Power": 2.0,
+            "Cooldown": 2.0,
+            "Size": 1.0,
+            "Range": 17.600000381469728
+        },
+        {
+            "Id": 1,
+            "Name": "불꽃 장판",
+            "Element": 2,
+            "Power": 2.5,
+            "Cooldown": 4.0,
+            "Size": 1.7999999523162842,
+            "Range": 7.0
+        },
+        {
+            "Id": 2,
+            "Name": "땅울림",
+            "Element": 5,
+            "Power": 1.7999999523162842,
+            "Cooldown": 4.0,
+            "Size": 4.0,
+            "Range": 2.799999952316284
+        }
+    ],
+    "Equipment": [
+        {
+            "Id": "staff",
+            "Name": "지팡이",
+            "Width": 1,
+            "Height": 2,
+            "Attack": 5,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 1,
+            "Element": 0,
+            "ElementalBonus": 0.0
+        },
+        {
+            "Id": "slime",
+            "Name": "슬라임 펫",
+            "Width": 2,
+            "Height": 2,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 3,
+            "Element": 0,
+            "ElementalBonus": 0.0
+        },
+        {
+            "Id": "shoes",
+            "Name": "신발",
+            "Width": 2,
+            "Height": 1,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 3,
+            "Kind": 0,
+            "Element": 0,
+            "ElementalBonus": 0.0
+        },
+        {
+            "Id": "water",
+            "Name": "물속성석",
+            "Width": 1,
+            "Height": 1,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 2,
+            "Element": 1,
+            "ElementalBonus": 0.10000000149011612
+        },
+        {
+            "Id": "fire",
+            "Name": "불속성석",
+            "Width": 1,
+            "Height": 1,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 2,
+            "Element": 2,
+            "ElementalBonus": 0.10000000149011612
+        }
+    ],
+    "Upgrades": [
+        {
+            "Stat": 0,
+            "Name": "공격력",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 2,
+            "MaximumLevel": 0
+        },
+        {
+            "Stat": 1,
+            "Name": "최대 HP",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 10,
+            "MaximumLevel": 0
+        },
+        {
+            "Stat": 2,
+            "Name": "방어력",
+            "BaseCost": 30,
+            "CostIncrement": 15,
+            "Increase": 1,
+            "MaximumLevel": 0
+        }
+    ]
+}

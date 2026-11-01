@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 736e1c36d82d4f93b1b0b78e4c0967d3, type: 3}
+  m_Name: GameDataCatalog
+  m_EditorClassIdentifier: 
+  tables: {fileID: 4900000, guid: 0efae0920ee64def8798c75e8e7e6b77, type: 3}
+  visuals:
+  - Id: staff
+    Texture: {fileID: 2800000, guid: 16e3660b4e984f2791b260b64e249ea0, type: 3}
+  - Id: slime
+    Texture: {fileID: 2800000, guid: 5bf779ffa4084b7e9b8708318dc861d0, type: 3}
+  - Id: shoes
+    Texture: {fileID: 2800000, guid: 51124179b753467a8ea35aafc28e0e2c, type: 3}
+  - Id: water
+    Texture: {fileID: 2800000, guid: 8d8b7a2de80b4a8185f42b35000c0f90, type: 3}
+  - Id: fire
+    Texture: {fileID: 2800000, guid: ad4ed75ffd8648ae804e3ea2bae84e39, type: 3}
+  - Id: bag
+    Texture: {fileID: 2800000, guid: 000ecd1c2fb440e6982dc4908c00958f, type: 3}

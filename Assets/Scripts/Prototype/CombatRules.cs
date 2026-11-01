@@ -4,21 +4,31 @@ using UnityEngine;
 
 namespace MallowSpellpack
 {
-    public enum Element { Neutral, Water, Fire, Lightning, Wind }
+    public enum Element
+    {
+        Neutral = 0, Water = 1, Fire = 2, Lightning = 3, Wind = 4, Earth = 5
+    }
 
     [Serializable]
     public struct ElementValues
     {
-        public float water, fire, lightning, wind;
+        public float water, fire, lightning, wind, earth;
         public float Get(Element element)
         {
             switch (element)
             {
-                case Element.Water: return water;
-                case Element.Fire: return fire;
-                case Element.Lightning: return lightning;
-                case Element.Wind: return wind;
-                default: return 0f;
+                case Element.Water:
+                    return water;
+                case Element.Fire:
+                    return fire;
+                case Element.Lightning:
+                    return lightning;
+                case Element.Wind:
+                    return wind;
+                case Element.Earth:
+                    return earth;
+                default:
+                    return 0f;
             }
         }
     }
@@ -29,7 +39,8 @@ namespace MallowSpellpack
         public static int Damage(float attack, float power, Element element,
             ElementValues bonus, ElementValues resistance, float defense = 0f)
         {
-            if (attack <= 0f || power <= 0f) return 0;
+            if (attack <= 0f || power <= 0f)
+                return 0;
             float elemental = Mathf.Max(0f, 1f + bonus.Get(element));
             float reduction = 1f - Mathf.Clamp(resistance.Get(element), -1f, .9f);
             float damage = attack * power * elemental * reduction - Mathf.Max(0f, defense);
@@ -37,7 +48,10 @@ namespace MallowSpellpack
         }
     }
 
-    public enum EquipmentKind { Equipment, Staff, Stone, Pet }
+    public enum EquipmentKind
+    {
+        Equipment = 0, Staff = 1, Stone = 2, Pet = 3
+    }
 
     public sealed class EquipmentDefinition
     {
@@ -49,152 +63,340 @@ namespace MallowSpellpack
         public EquipmentDefinition(string id, string name, int width, int height, int attack, int health,
             int defense, EquipmentKind kind = EquipmentKind.Equipment, Element element = Element.Neutral, float bonus = 0)
         {
-            Id = id; Name = name; Width = width; Height = height;
-            Attack = attack; Health = health; Defense = defense; Kind = kind;
-            Element = element; ElementalBonus = bonus;
+            Id = id;
+            Name = name;
+            Width = width;
+            Height = height;
+            Attack = attack;
+            Health = health;
+            Defense = defense;
+            Kind = kind;
+            Element = element;
+            ElementalBonus = bonus;
         }
     }
 
     public static class EquipmentCatalog
     {
-        public const int DrawPrice = 30;
-        static readonly string[] order = { "staff", "slime", "shoes", "water", "fire" };
-        static readonly Dictionary<string, EquipmentDefinition> definitions = new Dictionary<string, EquipmentDefinition>
+        private static GameTablesDto source;
+        private static readonly List<EquipmentDefinition> definitions = new List<EquipmentDefinition>();
+        private static readonly Dictionary<string, EquipmentDefinition> byId = new Dictionary<string, EquipmentDefinition>();
+        public static int DrawPrice => GameData.Current.DrawPrice;
+        public static int Count => GameData.Current.Equipment.Length;
+
+        public static EquipmentDefinition At(int index)
         {
-            { "staff", new EquipmentDefinition("staff", "지팡이", 1, 2, 5, 0, 0, EquipmentKind.Staff) },
-            { "slime", new EquipmentDefinition("slime", "슬라임 펫", 2, 2, 0, 0, 0, EquipmentKind.Pet) },
-            { "shoes", new EquipmentDefinition("shoes", "신발", 2, 1, 0, 0, 3) },
-            { "water", new EquipmentDefinition("water", "물속성석", 1, 1, 0, 0, 0, EquipmentKind.Stone, Element.Water, .1f) },
-            { "fire", new EquipmentDefinition("fire", "불속성석", 1, 1, 0, 0, 0, EquipmentKind.Stone, Element.Fire, .1f) }
-        };
-        public static int Count => order.Length;
-        public static EquipmentDefinition At(int index) => definitions[order[index]];
+            EnsureDefinitions();
+            return definitions[index];
+        }
+
+        public static EquipmentDefinition Find(string id)
+        {
+            EnsureDefinitions();
+            return id != null && byId.TryGetValue(id, out EquipmentDefinition definition) ? definition : null;
+        }
+
+        private static void EnsureDefinitions()
+        {
+            GameTablesDto current = GameData.Current;
+            if (ReferenceEquals(source, current))
+            {
+                return;
+            }
+
+            definitions.Clear();
+            byId.Clear();
+            foreach (EquipmentDataDto row in current.Equipment)
+            {
+                var definition = new EquipmentDefinition(row.Id, row.Name, row.Width, row.Height, row.Attack,
+                    row.Health, row.Defense, row.Kind, row.Element, row.ElementalBonus);
+                definitions.Add(definition);
+                byId.Add(row.Id, definition);
+            }
+
+            source = current;
+        }
     }
 
     public sealed class EquipmentItem
     {
-        public int Id { get; internal set; }
-        public EquipmentDefinition Definition { get; }
+        public int Id
+        {
+            get; internal set;
+        }
+        public EquipmentDefinition Definition
+        {
+            get;
+        }
         public string name => Definition.Name;
         public int attack => Definition.Attack;
         public int health => Definition.Health;
         public int defense => Definition.Defense;
         public Element element => Definition.Element;
         public float elementalBonus => Definition.ElementalBonus;
-        public EquipmentItem(EquipmentDefinition definition) { Definition = definition; }
+        public EquipmentItem(EquipmentDefinition definition)
+        {
+            Definition = definition;
+        }
         // 기존 검사·호출부의 1칸 장비 생성 경로를 보존한다.
         public EquipmentItem(string name, int attack, int health, int defense,
             Element element = Element.Neutral, float elementalBonus = 0f)
             : this(new EquipmentDefinition(name, name, 1, 1, attack, health, defense,
-                EquipmentKind.Equipment, element, elementalBonus)) { }
+                EquipmentKind.Equipment, element, elementalBonus))
+        {
+        }
     }
 
     public sealed class EquipmentInventory
     {
         public const int Width = 3, Height = 3;
+        public const int MaximumDimension = 9;
+        public int Columns
+        {
+            get; private set;
+        }
+        public int Rows
+        {
+            get; private set;
+        }
         readonly List<EquipmentItem> items = new List<EquipmentItem>();
         readonly System.Collections.ObjectModel.ReadOnlyCollection<EquipmentItem> view;
         readonly Dictionary<int, EquipmentItem> owned = new Dictionary<int, EquipmentItem>();
         readonly Dictionary<int, Vector2Int> placements = new Dictionary<int, Vector2Int>();
         readonly Dictionary<int, ElementValues> attachments = new Dictionary<int, ElementValues>();
-        readonly int[,] cells = new int[Width, Height];
+        int[,] cells;
         int nextId = 1, cachedAttack, cachedHealth, cachedDefense;
         ElementValues cachedBonus;
         bool dirty = true;
         public IReadOnlyList<EquipmentItem> Items => view;
-        public int Capacity { get; }
-        public int EquippedCount => placements.Count;
-        public int Version { get; private set; }
-        public int UsedCells { get; private set; }
-        public int AttackSourceId { get; private set; }
-        public EquipmentInventory(int capacity = Width * Height)
+        public int Capacity
         {
-            Capacity = Mathf.Clamp(capacity, 1, Width * Height);
+            get; private set;
+        }
+        public int EquippedCount => placements.Count;
+        public int Version
+        {
+            get; private set;
+        }
+        public int UsedCells
+        {
+            get; private set;
+        }
+        public int AttackSourceId
+        {
+            get; private set;
+        }
+        public bool PetEquipped
+        {
+            get
+            {
+                foreach (var placement in placements)
+                    if (owned[placement.Key].Definition.Kind == EquipmentKind.Pet)
+                        return true;
+                return false;
+            }
+        }
+        public EquipmentInventory(int capacity = Width * Height, int columns = Width, int rows = Height)
+        {
+            Columns = Mathf.Clamp(columns, 1, MaximumDimension);
+            Rows = Mathf.Clamp(rows, 1, MaximumDimension);
+            cells = new int[Columns, Rows];
+            Capacity = Mathf.Clamp(capacity, 1, Columns * Rows);
             view = items.AsReadOnly();
         }
         public int Add(EquipmentItem item)
         {
-            if (item == null || item.Definition == null) return 0;
+            if (item == null || item.Definition == null)
+                return 0;
             // 동일 객체를 전달해도 별도의 개별 장비로 보유한다.
             var copy = new EquipmentItem(item.Definition) { Id = nextId++ };
-            owned.Add(copy.Id, copy); items.Add(copy); Changed(); return copy.Id;
+            owned.Add(copy.Id, copy);
+            items.Add(copy);
+            Changed();
+            return copy.Id;
+        }
+
+        public EquipmentStateDto[] Capture()
+        {
+            var result = new EquipmentStateDto[items.Count];
+            for (int index = 0; index < items.Count; index++)
+            {
+                EquipmentItem item = items[index];
+                bool placed = placements.TryGetValue(item.Id, out Vector2Int position);
+                result[index] = new EquipmentStateDto
+                {
+                    InstanceId = item.Id,
+                    DefinitionId = item.Definition.Id,
+                    Placed = placed,
+                    X = position.x,
+                    Y = position.y
+                };
+            }
+
+            return result;
+        }
+
+        public static EquipmentInventory Restore(EquipmentStateDto[] data, int columns, int rows)
+        {
+            if (data == null || columns < Width || rows < Height || columns > MaximumDimension || rows > MaximumDimension)
+            {
+                throw new System.IO.InvalidDataException("배낭 저장 크기 또는 목록이 올바르지 않습니다.");
+            }
+
+            var inventory = new EquipmentInventory(columns * rows, columns, rows);
+            foreach (EquipmentStateDto saved in data)
+            {
+                EquipmentDefinition definition = saved == null ? null : EquipmentCatalog.Find(saved.DefinitionId);
+                if (definition == null || saved.InstanceId < 1 || saved.InstanceId == int.MaxValue
+                    || inventory.owned.ContainsKey(saved.InstanceId))
+                {
+                    throw new System.IO.InvalidDataException("배낭 저장 ID가 중복되거나 정의가 없습니다.");
+                }
+
+                var item = new EquipmentItem(definition) { Id = saved.InstanceId };
+                inventory.owned.Add(item.Id, item);
+                inventory.items.Add(item);
+                inventory.nextId = Math.Max(inventory.nextId, item.Id + 1);
+                if (saved.Placed && !inventory.Place(item.Id, saved.X, saved.Y))
+                {
+                    throw new System.IO.InvalidDataException("저장된 배낭 배치가 현재 장비 크기와 맞지 않습니다: " + definition.Id);
+                }
+            }
+
+            inventory.Changed();
+            return inventory;
         }
         public EquipmentItem Find(int id) => owned.TryGetValue(id, out EquipmentItem item) ? item : null;
-        public int AtCell(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height ? cells[x, y] : 0;
+        public int AtCell(int x, int y) => x >= 0 && y >= 0 && x < Columns && y < Rows ? cells[x, y] : 0;
+        public bool Position(int id, out Vector2Int position) => placements.TryGetValue(id, out position);
+        public bool Expand(int columns, int rows)
+        {
+            if (columns < Columns || rows < Rows || columns > MaximumDimension || rows > MaximumDimension)
+                return false;
+            if (columns == Columns && rows == Rows)
+                return true;
+            var expanded = new int[columns, rows];
+            for (int y = 0; y < Rows; y++)
+                for (int x = 0; x < Columns; x++)
+                    expanded[x, y] = cells[x, y];
+            cells = expanded;
+            Columns = columns;
+            Rows = rows;
+            Capacity = columns * rows;
+            Changed();
+            return true;
+        }
         public bool IsPlaced(int id) => placements.ContainsKey(id);
         public bool IsEquipped(int index) => index >= 0 && index < items.Count && IsPlaced(items[index].Id);
         public bool CanPlace(int id, int x, int y)
         {
             EquipmentItem item = Find(id);
-            if (item == null || (!IsPlaced(id) && placements.Count >= Capacity)) return false;
+            if (item == null || (!IsPlaced(id) && placements.Count >= Capacity))
+                return false;
             EquipmentDefinition definition = item.Definition;
             if (x < 0 || y < 0 || definition.Width < 1 || definition.Height < 1
-                || definition.Width > Width || definition.Height > Height
-                || x > Width - definition.Width || y > Height - definition.Height) return false;
+                || definition.Width > Columns || definition.Height > Rows
+                || x > Columns - definition.Width || y > Rows - definition.Height)
+                return false;
             for (int row = y; row < y + definition.Height; row++)
                 for (int col = x; col < x + definition.Width; col++)
-                    if (cells[col, row] != 0 && cells[col, row] != id) return false;
+                    if (cells[col, row] != 0 && cells[col, row] != id)
+                        return false;
             return true;
         }
         public bool Place(int id, int x, int y)
         {
-            if (!CanPlace(id, x, y)) return false;
-            if (placements.TryGetValue(id, out Vector2Int old) && old == new Vector2Int(x, y)) return true;
+            if (!CanPlace(id, x, y))
+                return false;
+            if (placements.TryGetValue(id, out Vector2Int old) && old == new Vector2Int(x, y))
+                return true;
             ClearCells(id);
             EquipmentDefinition definition = owned[id].Definition;
             for (int row = y; row < y + definition.Height; row++)
-                for (int col = x; col < x + definition.Width; col++) cells[col, row] = id;
-            placements[id] = new Vector2Int(x, y); Changed(); return true;
+                for (int col = x; col < x + definition.Width; col++)
+                    cells[col, row] = id;
+            placements[id] = new Vector2Int(x, y);
+            Changed();
+            return true;
         }
         public bool Remove(int id)
         {
-            if (!placements.Remove(id)) return false;
-            ClearCells(id); Changed(); return true;
+            if (!placements.Remove(id))
+                return false;
+            ClearCells(id);
+            Changed();
+            return true;
         }
         void ClearCells(int id)
         {
-            for (int y = 0; y < Height; y++)
-                for (int x = 0; x < Width; x++) if (cells[x, y] == id) cells[x, y] = 0;
+            for (int y = 0; y < Rows; y++)
+                for (int x = 0; x < Columns; x++)
+                    if (cells[x, y] == id)
+                        cells[x, y] = 0;
         }
         public bool Toggle(int index)
         {
-            if (index < 0 || index >= items.Count) return false;
+            if (index < 0 || index >= items.Count)
+                return false;
             int id = items[index].Id;
-            if (IsPlaced(id)) return Remove(id);
-            for (int y = 0; y < Height; y++)
-                for (int x = 0; x < Width; x++) if (Place(id, x, y)) return true;
+            if (IsPlaced(id))
+                return Remove(id);
+            for (int y = 0; y < Rows; y++)
+                for (int x = 0; x < Columns; x++)
+                    if (Place(id, x, y))
+                        return true;
             return false;
         }
-        void Changed() { Version++; dirty = true; }
+        void Changed()
+        {
+            Version++;
+            dirty = true;
+        }
         public int StoneTarget(int id)
         {
             EquipmentItem item = Find(id);
             if (item == null || item.Definition.Kind != EquipmentKind.Stone
-                || !placements.TryGetValue(id, out Vector2Int position)) return 0;
+                || !placements.TryGetValue(id, out Vector2Int position))
+                return 0;
             int target = AtCell(position.x - 1, position.y);
-            if (target == 0) return 0;
+            if (target == 0)
+                return 0;
             EquipmentKind kind = owned[target].Definition.Kind;
             return kind == EquipmentKind.Equipment || kind == EquipmentKind.Staff ? target : 0;
         }
         public ElementValues Attachment(int id)
         {
-            Rebuild(); return attachments.TryGetValue(id, out ElementValues value) ? value : new ElementValues();
+            Rebuild();
+            return attachments.TryGetValue(id, out ElementValues value) ? value : new ElementValues();
         }
         static void AddBonus(ref ElementValues values, Element element, float amount)
         {
             switch (element)
             {
-                case Element.Water: values.water += amount; break;
-                case Element.Fire: values.fire += amount; break;
-                case Element.Lightning: values.lightning += amount; break;
-                case Element.Wind: values.wind += amount; break;
+                case Element.Water:
+                    values.water += amount;
+                    break;
+                case Element.Fire:
+                    values.fire += amount;
+                    break;
+                case Element.Lightning:
+                    values.lightning += amount;
+                    break;
+                case Element.Wind:
+                    values.wind += amount;
+                    break;
+                case Element.Earth:
+                    values.earth += amount;
+                    break;
             }
         }
         void Rebuild()
         {
-            if (!dirty) return;
+            if (!dirty)
+                return;
             cachedAttack = cachedHealth = cachedDefense = UsedCells = AttackSourceId = 0;
-            cachedBonus = new ElementValues(); attachments.Clear();
+            cachedBonus = new ElementValues();
+            attachments.Clear();
             foreach (var placement in placements)
             {
                 EquipmentItem item = owned[placement.Key];
@@ -202,30 +404,41 @@ namespace MallowSpellpack
                 if (item.Definition.Kind == EquipmentKind.Stone)
                 {
                     int target = StoneTarget(item.Id);
-                    if (target == 0) continue;
+                    if (target == 0)
+                        continue;
                     attachments.TryGetValue(target, out ElementValues value);
                     AddBonus(ref value, item.element, item.elementalBonus);
                     attachments[target] = value;
                     continue;
                 }
-                if (item.Definition.Kind == EquipmentKind.Pet) continue;
+                if (item.Definition.Kind == EquipmentKind.Pet)
+                    continue;
                 if (item.Definition.Kind == EquipmentKind.Staff && (AttackSourceId == 0 || item.Id < AttackSourceId))
                     AttackSourceId = item.Id;
-                cachedAttack += item.attack; cachedHealth += item.health; cachedDefense += item.defense;
+                cachedAttack = StageRules.Add(cachedAttack, item.attack);
+                cachedHealth = StageRules.Add(cachedHealth, item.health);
+                cachedDefense = StageRules.Add(cachedDefense, item.defense);
                 AddBonus(ref cachedBonus, item.element, item.elementalBonus);
             }
             // 현재 단일 공격 경로는 가장 먼저 획득한 배치 지팡이를 출처로 삼는다.
             // 다른 장비에 붙은 효과를 전역 공격 보너스로 합산하지 않는다.
             if (attachments.TryGetValue(AttackSourceId, out ElementValues sourceBonus))
             {
-                cachedBonus.water += sourceBonus.water; cachedBonus.fire += sourceBonus.fire;
-                cachedBonus.lightning += sourceBonus.lightning; cachedBonus.wind += sourceBonus.wind;
+                cachedBonus.water += sourceBonus.water;
+                cachedBonus.fire += sourceBonus.fire;
+                cachedBonus.lightning += sourceBonus.lightning;
+                cachedBonus.wind += sourceBonus.wind;
+                cachedBonus.earth += sourceBonus.earth;
             }
             dirty = false;
         }
         public void Stats(out int attack, out int health, out int defense, out ElementValues bonus)
         {
-            Rebuild(); attack = cachedAttack; health = cachedHealth; defense = cachedDefense; bonus = cachedBonus;
+            Rebuild();
+            attack = cachedAttack;
+            health = cachedHealth;
+            defense = cachedDefense;
+            bonus = cachedBonus;
         }
     }
 }

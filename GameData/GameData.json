@@ -1,0 +1,52 @@
+{
+  "SchemaVersion": 1,
+  "ContentVersion": "2026-11-01.1",
+  "DrawPrice": 30,
+  "HealOnHealthUpgrade": true,
+  "RestoreBossBattle": false,
+  "Player": { "Attack": 12, "MaxHealth": 100, "Defense": 0 },
+  "Enemy": { "Health": 32, "Speed": 1.1, "SpawnInterval": 1.2 },
+  "Stage": {
+    "FirstBossKills": 30,
+    "KillsPerStage": 1,
+    "BossIntroDuration": 1,
+    "EnemyAttack": 9,
+    "EnemyGold": 3,
+    "HealthGrowth": 0.15,
+    "AttackGrowth": 0.1,
+    "RewardGrowth": 0.1,
+    "BossHealthMultiplier": 15,
+    "BossAttackMultiplier": 3,
+    "BossRewardMultiplier": 10
+  },
+  "LevelUp": {
+    "FirstExperienceCost": 70,
+    "ExperienceIncrement": 70,
+    "ExperienceCorrection": 0.01,
+    "RankPower": [1, 1.1, 1.2, 1.3, 1.4],
+    "FallbackGold": 10,
+    "SelectionTimingConfigured": true,
+    "CardEntranceDuration": 0.6,
+    "CardToolsConfigured": true,
+    "DeletesPerChoice": 1,
+    "ExclusionsPerChoice": 1,
+    "RedistributionConfigured": true
+  },
+  "Skills": [
+    { "Id": 0, "Name": "물방울", "Element": 1, "Power": 2, "Cooldown": 2, "Size": 1, "Range": 17.6 },
+    { "Id": 1, "Name": "불꽃 장판", "Element": 2, "Power": 2.5, "Cooldown": 4, "Size": 1.8, "Range": 7 },
+    { "Id": 2, "Name": "땅울림", "Element": 5, "Power": 1.8, "Cooldown": 4, "Size": 4, "Range": 2.8 }
+  ],
+  "Equipment": [
+    { "Id": "staff", "Name": "지팡이", "Width": 1, "Height": 2, "Attack": 5, "Health": 0, "Defense": 0, "Kind": 1, "Element": 0, "ElementalBonus": 0 },
+    { "Id": "slime", "Name": "슬라임 펫", "Width": 2, "Height": 2, "Attack": 0, "Health": 0, "Defense": 0, "Kind": 3, "Element": 0, "ElementalBonus": 0 },
+    { "Id": "shoes", "Name": "신발", "Width": 2, "Height": 1, "Attack": 0, "Health": 0, "Defense": 3, "Kind": 0, "Element": 0, "ElementalBonus": 0 },
+    { "Id": "water", "Name": "물속성석", "Width": 1, "Height": 1, "Attack": 0, "Health": 0, "Defense": 0, "Kind": 2, "Element": 1, "ElementalBonus": 0.1 },
+    { "Id": "fire", "Name": "불속성석", "Width": 1, "Height": 1, "Attack": 0, "Health": 0, "Defense": 0, "Kind": 2, "Element": 2, "ElementalBonus": 0.1 }
+  ],
+  "Upgrades": [
+    { "Stat": 0, "Name": "공격력", "BaseCost": 20, "CostIncrement": 10, "Increase": 2, "MaximumLevel": 0 },
+    { "Stat": 1, "Name": "최대 HP", "BaseCost": 20, "CostIncrement": 10, "Increase": 10, "MaximumLevel": 0 },
+    { "Stat": 2, "Name": "방어력", "BaseCost": 30, "CostIncrement": 15, "Increase": 1, "MaximumLevel": 0 }
+  ]
+}

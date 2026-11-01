@@ -22,39 +22,120 @@ namespace MallowSpellpack
         public float BoltPower = 2f, AreaPower = 2.5f, AreaRadius = 1.8f, AreaRange = 7f;
         // 이전 직렬화 값을 보존한다. 실제 배치는 EquipmentInventory의 3×3 공간을 사용한다.
         [HideInInspector] public int EquipmentCapacity = 3;
-        [Header("P6 스테이지·보스 임시 밸런스")]
+        [Header("스테이지·보스 밸런스")]
         public StageRules StageBalance = new StageRules();
+        public string PlayerNickname = "말랑이";
+        [Header("수동 레벨업·카드 밸런스")]
+        public LevelUpRules LevelBalance = new LevelUpRules();
+        [Header("땅울림 밸런스")]
+        [Min(0)] public float EarthPower = 1.8f, EarthCooldown = 4f, EarthLength = 4f, EarthWidth = 2.8f;
+        public bool EarthRulesConfigured = true;
 
-        public PrototypeVisuals Visuals { get; private set; }
-        public EquipmentInventory Inventory { get; private set; }
-        public PlayerAgent Player { get; private set; }
-        public Camera BattleCamera { get; private set; }
+        public PrototypeVisuals Visuals
+        {
+            get; private set;
+        }
+        public EquipmentInventory Inventory
+        {
+            get; private set;
+        }
+        public PlayerAgent Player
+        {
+            get; private set;
+        }
+        public Camera BattleCamera
+        {
+            get; private set;
+        }
         public IReadOnlyList<SlimeEnemy> Enemies => enemies;
-        public int Kills { get; private set; }
-        public int Gold { get; private set; }
-        public int Experience { get; private set; }
+        public int Kills
+        {
+            get; private set;
+        }
+        public int Gold
+        {
+            get; private set;
+        }
+        public int Experience
+        {
+            get; private set;
+        }
+        public SkillProgression Skills
+        {
+            get; private set;
+        }
+        public PermanentProgression Permanent
+        {
+            get; private set;
+        }
+        public bool CardSelectionOpen => Skills != null && Skills.Choosing;
+        public bool CanLevelUp => !CombatPaused && !InventoryOpen && Skills != null && Skills.CanBegin(Experience, LevelBalance);
         public int Stage { get; private set; } = 1;
-        public int StageKills { get; private set; }
-        public int RetryKills { get; private set; }
+        public int StageKills
+        {
+            get; private set;
+        }
+        public int RetryKills
+        {
+            get; private set;
+        }
         public BattlePhase Phase { get; private set; } = BattlePhase.Farming;
-        public SlimeEnemy Boss { get; private set; }
+        public SlimeEnemy Boss
+        {
+            get; private set;
+        }
         public bool Farming => Phase == BattlePhase.Farming || Phase == BattlePhase.RetryFarming;
-        public bool CombatPaused => Phase == BattlePhase.BossIntro || pendingTransition != Transition.None;
+        public bool SaveBlocked => saveStore != null && saveStore.WritesBlocked;
+        public bool CombatPaused => SaveBlocked || CardSelectionOpen || Time.frameCount == cardResumeFrame
+            || Phase == BattlePhase.BossIntro || pendingTransition != Transition.None;
         public int ProgressKills => StageKills;
-        public int KillGoal => Mathf.Max(1, StageBalance.FirstBossKills);
-        public bool AreaTargeting { get; private set; }
-        public bool BoltTargeting { get; private set; }
-        public bool BoltAutomatic { get; private set; }
-        public bool AreaAutomatic { get; private set; }
-        public float BoltRemaining => Mathf.Max(0, nextBolt - Time.time);
-        public float AreaRemaining => Mathf.Max(0, nextArea - Time.time);
-        public string Message { get; private set; }
-        public bool InventoryOpen => hud != null && hud.InventoryOpen;
+        public int KillGoal => StageBalance.Goal(Stage);
+        public bool AreaTargeting
+        {
+            get; private set;
+        }
+        public bool BoltTargeting
+        {
+            get; private set;
+        }
+        public bool BoltAutomatic
+        {
+            get; private set;
+        }
+        public bool AreaAutomatic
+        {
+            get; private set;
+        }
+        public bool EarthAutomatic
+        {
+            get; private set;
+        }
+        public bool EarthAvailable => EarthRulesConfigured && EarthPower > 0 && EarthCooldown > 0 && EarthLength > 0 && EarthWidth > 0;
+        public float BoltRemaining => CardSelectionOpen ? pausedBolt : Mathf.Max(0, nextBolt - Time.time);
+        public float AreaRemaining => CardSelectionOpen ? pausedArea : Mathf.Max(0, nextArea - Time.time);
+        public float EarthRemaining => CardSelectionOpen ? pausedEarth : Mathf.Max(0, nextEarth - Time.time);
+        public float BaseSkillPower(SkillId id) => id == SkillId.WaterBolt ? BoltPower : id == SkillId.FireArea ? AreaPower : EarthPower;
+        public Element SkillElement(SkillId id) => Skills.Definitions[id].Element;
+        public float SkillPower(SkillId id) => BaseSkillPower(id)
+            * LevelBalance.Multiplier(Skills != null ? Skills.Rank(id) : 1) * (Skills != null ? Skills.DamageMultiplier(id) : 1);
+        public float SkillSize(SkillId id) => (id == SkillId.WaterBolt ? waterSize : 1)
+            * (Skills != null ? Skills.SizeMultiplier(id) : 1);
+        public string Message
+        {
+            get; private set;
+        }
+        public bool InventoryOpen => hud != null && hud.AnyMenuOpen;
         public Rect ArenaBounds => Rect.MinMaxRect(-5.1f, -6.5f, 5.1f, 7f);
-        public int CreatedBulletCount { get; private set; }
+        public int CreatedBulletCount
+        {
+            get; private set;
+        }
         public int ActiveBulletCount => activeBullets.Count;
 
-        enum Transition { None, BossIntro, RestartStage, NextStage }
+        enum Transition
+        {
+            None, BossIntro, RestartStage, NextStage
+        }
         Transition pendingTransition;
         readonly List<SlimeEnemy> enemies = new List<SlimeEnemy>();
         readonly List<RaycastResult> uiHits = new List<RaycastResult>();
@@ -69,10 +150,71 @@ namespace MallowSpellpack
         int screenWidth, screenHeight;
         float introElapsed, introDuration, normalCameraSize;
         Vector3 normalCameraPosition;
+        float pausedBolt, pausedArea, pausedEarth, nextEarth;
+        int cardResumeFrame = -1;
+        Rect lastSafeArea;
+        bool cardFocusLost;
+        bool applicationFocused = true, applicationPaused;
+        float cardFocusLostAt;
+        SpriteRenderer pet;
+        float petAttackTimer;
+        private GameTablesDto gameData;
+        private PlayerSaveStore saveStore;
+        private PlayerSaveDto loadedProgress;
+        private bool initialized;
+        private bool saveDirty;
+        private float nextSave;
+        private float waterSize = 1;
+        private float waterDistance = 17.6f;
 
         void Awake()
         {
-            if (StageBalance == null) StageBalance = new StageRules();
+            gameData = GameData.Current;
+            StageBalance = JsonUtility.FromJson<StageRules>(JsonUtility.ToJson(gameData.Stage));
+            LevelBalance = JsonUtility.FromJson<LevelUpRules>(JsonUtility.ToJson(gameData.LevelUp));
+            EnemyHealth = gameData.Enemy.Health;
+            EnemySpeed = gameData.Enemy.Speed;
+            SpawnInterval = gameData.Enemy.SpawnInterval;
+            foreach (SkillDataDto skill in gameData.Skills)
+            {
+                switch (skill.Id)
+                {
+                    case SkillId.WaterBolt:
+                        BoltPower = skill.Power;
+                        BoltCooldown = skill.Cooldown;
+                        waterSize = skill.Size;
+                        waterDistance = skill.Range;
+                        break;
+                    case SkillId.FireArea:
+                        AreaPower = skill.Power;
+                        AreaCooldown = skill.Cooldown;
+                        AreaRadius = skill.Size;
+                        AreaRange = skill.Range;
+                        break;
+                    case SkillId.Earthquake:
+                        EarthPower = skill.Power;
+                        EarthCooldown = skill.Cooldown;
+                        EarthLength = skill.Size;
+                        EarthWidth = skill.Range;
+                        break;
+                }
+            }
+
+            if (StageBalance == null)
+                StageBalance = new StageRules();
+            if (LevelBalance == null)
+                LevelBalance = new LevelUpRules();
+            if (EarthPower <= 0)
+                EarthPower = 1.8f;
+            if (EarthCooldown <= 0)
+                EarthCooldown = 4f;
+            if (EarthLength <= 0)
+                EarthLength = 4f;
+            if (EarthWidth <= 0)
+                EarthWidth = 2.8f;
+            EarthRulesConfigured = true;
+            Skills = new SkillProgression(LevelBalance, EarthAvailable);
+            Permanent = new PermanentProgression(gameData.Upgrades);
             Visuals = new PrototypeVisuals();
             runtimeRoot = new GameObject("PrototypeRuntime").transform;
             runtimeRoot.SetParent(transform, false);
@@ -91,29 +233,108 @@ namespace MallowSpellpack
             FitViewport();
             BuildFloor();
             Inventory = new EquipmentInventory();
-            for (int i = 0; i < EquipmentCatalog.Count; i++) Inventory.Add(new EquipmentItem(EquipmentCatalog.At(i)));
+            foreach (string id in new[] { "staff", "slime", "shoes", "water", "fire" })
+            {
+                Inventory.Add(new EquipmentItem(EquipmentCatalog.Find(id)));
+            }
+            string saveDirectory = System.IO.Path.Combine(Application.persistentDataPath, "Saves");
+#if UNITY_EDITOR
+            string isolatedDirectory = UnityEditor.SessionState.GetString("Mallow.SaveChecks.Directory", "");
+            if (!string.IsNullOrEmpty(isolatedDirectory))
+            {
+                string library = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../Library"))
+                    + System.IO.Path.DirectorySeparatorChar;
+                string resolved = System.IO.Path.GetFullPath(isolatedDirectory);
+                if (!resolved.StartsWith(library, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new System.InvalidOperationException("저장 검사의 경로는 프로젝트 Library 안이어야 합니다.");
+                }
+                saveDirectory = resolved;
+            }
+            else if (UnityEditor.SessionState.GetBool("MallowPrototypeChecks.Pending", false))
+            {
+                saveDirectory = System.IO.Path.Combine(Application.temporaryCachePath,
+                    "PrototypeChecks-" + System.Guid.NewGuid().ToString("N"));
+            }
+#endif
+            saveStore = new PlayerSaveStore(saveDirectory);
+            bool loaded = saveStore.TryLoad(ApplySavedProgress, out bool recovered);
             var playerObject = new GameObject("Player");
             playerObject.transform.SetParent(runtimeRoot, false);
-            Player = playerObject.AddComponent<PlayerAgent>(); Player.Initialize(this);
+            Player = playerObject.AddComponent<PlayerAgent>();
+            Player.BaseAttack = gameData.Player.Attack;
+            Player.BaseHealth = gameData.Player.MaxHealth;
+            Player.BaseDefense = gameData.Player.Defense;
+            Player.Initialize(this);
+            if (loadedProgress != null)
+            {
+                Player.LoadHealth(loadedProgress.Health);
+            }
+            var petObject = new GameObject("SlimeCompanion", typeof(SpriteRenderer));
+            petObject.transform.SetParent(runtimeRoot, false);
+            pet = petObject.GetComponent<SpriteRenderer>();
+            pet.sprite = PrototypeIcons.Get("slime");
+            pet.sortingOrder = 19;
+            pet.transform.localScale = Vector3.one * .85f;
+            pet.enabled = false;
             targetPreview = Visuals.Shape("AreaPreview", runtimeRoot, Vector3.zero,
                 Vector2.one * (AreaRadius * 2), new Color(1, .45f, .2f, .24f), 5);
             targetPreview.gameObject.SetActive(false);
             boltPreview = Visuals.Shape("BoltAimLine", runtimeRoot, Vector3.zero,
                 new Vector2(1, .065f), new Color(1f, .08f, .08f), 26, false);
             boltPreview.gameObject.SetActive(false);
-            hud = gameObject.AddComponent<PrototypeHud>(); hud.Initialize(this);
-            SpawnInitialEnemies();
-            Notify("스킬 좌클릭: 수동 조준 · 우클릭: 자동 사용 켜기/끄기");
+            hud = gameObject.AddComponent<PrototypeHud>();
+            hud.Initialize(this);
+            var cardHud = gameObject.AddComponent<LevelUpHud>();
+            cardHud.Initialize(this);
+            if (loadedProgress != null && gameData.RestoreBossBattle
+                && (loadedProgress.Phase == BattlePhase.BossIntro || loadedProgress.Phase == BattlePhase.BossBattle))
+            {
+                Phase = BattlePhase.Farming;
+                RequestTransition(Transition.BossIntro);
+                ApplyPendingTransition();
+                Boss.LoadHealth(loadedProgress.BossHealth);
+            }
+            else
+            {
+                if (StageKills >= KillGoal && !CardSelectionOpen)
+                {
+                    RequestTransition(Transition.BossIntro);
+                    ApplyPendingTransition();
+                }
+                else
+                {
+                    SpawnInitialEnemies();
+                }
+            }
+
+            initialized = true;
+            Skills.Changed += OnProgressChanged;
+            Permanent.Changed += OnProgressChanged;
+            applicationFocused = Application.isFocused;
+            if (CardSelectionOpen)
+            {
+                SyncCardFocus();
+            }
+
+            Notify(saveStore.WritesBlocked ? (loaded ? "백업 복원 완료 · 원본 보호를 위해 저장 차단 (Console 확인)"
+                    : "저장 복원 실패 · 원본 유지 · 저장 차단 (Console 확인)")
+                : loaded ? (recovered ? "백업에서 성장 상태를 복구했습니다" : "성장 상태를 불러왔습니다")
+                : "스킬 좌클릭: 수동 조준 · 우클릭: 자동 사용 켜기/끄기");
+            if (saveStore.LastError != null)
+            {
+                Debug.LogWarning("[저장 복원] " + saveStore.LastError, this);
+            }
+
+            MarkProgressChanged(true);
         }
 
         void FitViewport()
         {
-            screenWidth = Screen.width; screenHeight = Screen.height;
-            float aspect = (float)Mathf.Max(1, screenWidth) / Mathf.Max(1, screenHeight);
-            const float target = 9f / 16f;
-            BattleCamera.rect = aspect > target
-                ? new Rect((1f - target / aspect) / 2f, 0, target / aspect, 1)
-                : new Rect(0, (1f - aspect / target) / 2f, 1, aspect / target);
+            screenWidth = Screen.width;
+            screenHeight = Screen.height;
+            lastSafeArea = Screen.safeArea;
+            BattleCamera.rect = PrototypeUi.BattleCameraRect;
         }
 
         void BuildFloor()
@@ -132,44 +353,79 @@ namespace MallowSpellpack
 
         void Update()
         {
-            if (screenWidth != Screen.width || screenHeight != Screen.height) FitViewport();
-            if (Time.unscaledTime > messageUntil) Message = "";
+            if (saveDirty && Time.unscaledTime >= nextSave)
+            {
+                SaveProgress();
+            }
+            if (screenWidth != Screen.width || screenHeight != Screen.height || lastSafeArea != Screen.safeArea)
+                FitViewport();
+            if (Time.unscaledTime > messageUntil)
+                Message = saveStore != null && saveStore.WritesBlocked
+                    ? "저장 차단 · 기존 진행 보호 중 (Console 확인)" : "";
+            if (SaveBlocked)
+                return;
+            if (CardSelectionOpen)
+            {
+                if (!cardFocusLost)
+                    ResolveCard(true);
+                return;
+            }
+            if (Time.frameCount == cardResumeFrame)
+                return;
             float delta = Time.deltaTime;
             bool transitioned = ApplyPendingTransition();
-            if (Phase == BattlePhase.BossIntro) { TickBossIntro(delta); return; }
-            if (transitioned) return;
+            if (Phase == BattlePhase.BossIntro)
+            {
+                TickBossIntro(delta);
+                return;
+            }
+            if (transitioned)
+                return;
             enemies.RemoveAll(enemy => enemy == null || !enemy.Alive);
             Player.Tick(this, delta);
+            TickPet(delta);
             foreach (SlimeEnemy enemy in enemies)
             {
-                if (CombatPaused) break;
+                if (CombatPaused)
+                    break;
                 enemy.Tick(Player.transform.position, delta);
                 enemy.TryContactAttack(this);
             }
-            if (ApplyPendingTransition()) return;
+            if (ApplyPendingTransition())
+                return;
             spawnTimer -= delta;
             if (Farming && spawnTimer <= 0 && enemies.Count < EnemyLimit)
             {
-                spawnTimer = Mathf.Max(.1f, SpawnInterval); SpawnFromEdge();
+                spawnTimer = Mathf.Max(.1f, SpawnInterval);
+                SpawnFromEdge();
             }
             HandleInput();
             TickAutomaticSkills();
-            if (ApplyPendingTransition()) return;
-            if (BoltTargeting) RefreshBoltPreview();
+            if (ApplyPendingTransition())
+                return;
+            if (BoltTargeting)
+                RefreshBoltPreview();
         }
 
         void HandleInput()
         {
             if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame
-                && hud.TryToggleAutomaticSkill(Mouse.current.position.ReadValue())) return;
+                && hud.TryToggleAutomaticSkill(Mouse.current.position.ReadValue()))
+                return;
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame) CancelTargeting();
-                if (!InventoryOpen && keyboard.digit1Key.wasPressedThisFrame) BeginBoltTargeting();
-                if (!InventoryOpen && keyboard.digit2Key.wasPressedThisFrame) BeginAreaTargeting();
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                    CancelTargeting();
+                if (!InventoryOpen && keyboard.digit1Key.wasPressedThisFrame)
+                    BeginBoltTargeting();
+                if (!InventoryOpen && keyboard.digit2Key.wasPressedThisFrame)
+                    BeginAreaTargeting();
+                if (!InventoryOpen && keyboard.digit3Key.wasPressedThisFrame)
+                    CastEarthquake();
             }
-            if ((!AreaTargeting && !BoltTargeting) || InventoryOpen) return;
+            if ((!AreaTargeting && !BoltTargeting) || InventoryOpen)
+                return;
             Vector2 screenPoint;
             bool pressed;
             if (Touchscreen.current != null && (Touchscreen.current.primaryTouch.press.isPressed
@@ -184,18 +440,25 @@ namespace MallowSpellpack
             {
                 screenPoint = Mouse.current.position.ReadValue();
                 pressed = Mouse.current.leftButton.wasPressedThisFrame;
-                if (Mouse.current.rightButton.wasPressedThisFrame) { CancelTargeting(); return; }
+                if (Mouse.current.rightButton.wasPressedThisFrame)
+                {
+                    CancelTargeting();
+                    return;
+                }
             }
-            else return;
+            else
+                return;
             // 스킬 선택 입력이 같은 프레임에 발사 입력으로 사용되지 않게 한다.
-            if (Time.frameCount == targetingStartedFrame) return;
+            if (Time.frameCount == targetingStartedFrame)
+                return;
             AimAtScreenPoint(screenPoint, pressed);
         }
 
         public bool AimAtScreenPoint(Vector2 screenPoint, bool confirm)
         {
             if (CombatPaused || (!BoltTargeting && !AreaTargeting) || InventoryOpen
-                || !BattleCamera.pixelRect.Contains(screenPoint) || PointerOverUi(screenPoint)) return false;
+                || !BattleCamera.pixelRect.Contains(screenPoint) || PointerOverUi(screenPoint))
+                return false;
             Vector2 worldPoint = BattleCamera.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, 10));
             if (BoltTargeting)
             {
@@ -219,7 +482,8 @@ namespace MallowSpellpack
 
         bool PointerOverUi(Vector2 point)
         {
-            if (EventSystem.current == null) return false;
+            if (EventSystem.current == null)
+                return false;
             uiHits.Clear();
             EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, uiHits);
             return uiHits.Count > 0;
@@ -235,184 +499,529 @@ namespace MallowSpellpack
         }
         public SlimeEnemy NearestEnemy(Vector2 origin)
         {
-            if (CombatPaused) return null;
-            SlimeEnemy nearest = null; float distance = float.MaxValue;
+            if (CombatPaused)
+                return null;
+            SlimeEnemy nearest = null;
+            float distance = float.MaxValue;
             foreach (SlimeEnemy enemy in enemies)
             {
-                if (enemy == null || !enemy.Alive) continue;
+                if (enemy == null || !enemy.Alive)
+                    continue;
                 float square = ((Vector2)enemy.transform.position - origin).sqrMagnitude;
-                if (square < distance) { nearest = enemy; distance = square; }
+                if (square < distance)
+                {
+                    nearest = enemy;
+                    distance = square;
+                }
             }
             return nearest;
         }
         public SlimeEnemy SpawnFromEdge()
         {
-            if (!Farming || CombatPaused) return null;
+            if (!Farming || CombatPaused)
+                return null;
             // 네 변을 번갈아 사용해서 초반에도 사방 출현을 확인할 수 있다.
             Vector2 point;
             switch (spawnSide++ % 4)
             {
-                case 0: point = new Vector2(ArenaBounds.xMin, Random.Range(ArenaBounds.yMin, ArenaBounds.yMax)); break;
-                case 1: point = new Vector2(ArenaBounds.xMax, Random.Range(ArenaBounds.yMin, ArenaBounds.yMax)); break;
-                case 2: point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMax); break;
-                default: point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMin); break;
+                case 0:
+                    point = new Vector2(ArenaBounds.xMin, Random.Range(ArenaBounds.yMin, ArenaBounds.yMax));
+                    break;
+                case 1:
+                    point = new Vector2(ArenaBounds.xMax, Random.Range(ArenaBounds.yMin, ArenaBounds.yMax));
+                    break;
+                case 2:
+                    point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMax);
+                    break;
+                default:
+                    point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMin);
+                    break;
             }
             return SpawnEnemy(point, (Element)Random.Range(1, 5));
         }
         public SlimeEnemy SpawnEnemy(Vector2 point, Element element)
         {
-            if (!Farming || CombatPaused) return null;
+            if (!Farming || CombatPaused)
+                return null;
             enemies.RemoveAll(enemy => enemy == null || !enemy.Alive);
-            if (enemies.Count >= Mathf.Clamp(EnemyLimit, 1, MaxEnemies)) return null;
+            if (enemies.Count >= Mathf.Clamp(EnemyLimit, 1, MaxEnemies))
+                return null;
             return CreateEnemy(point, element, false);
         }
         SlimeEnemy CreateEnemy(Vector2 point, Element element, bool boss)
         {
             EnemyStats stats = StageBalance.Stats(Stage, EnemyHealth, boss);
             var go = new GameObject(boss ? "BossSlime" : "Slime_" + element);
-            go.transform.SetParent(runtimeRoot, false); go.transform.position = point;
+            go.transform.SetParent(runtimeRoot, false);
+            go.transform.position = point;
             var enemy = go.AddComponent<SlimeEnemy>();
             enemy.Initialize(this, element, stats.Health, EnemySpeed, boss, stats.Gold, stats.Experience);
             enemy.ContactDamage = stats.Attack;
             enemy.Resistance = EnemyResistance;
-            enemies.Add(enemy); return enemy;
+            enemies.Add(enemy);
+            return enemy;
         }
-        public SpellBolt FireBolt(Vector2 direction, Element element, float power, int pierces, float speed)
+        public SpellBolt FireBolt(Vector2 direction, Element element, float power, int pierces, float speed,
+            float sizeMultiplier = 1, float maximumDistance = 0)
         {
-            if (CombatPaused) return null;
-            if (BulletPrefab == null) { Debug.LogError("Bullet 프리팹 연결이 필요합니다.", this); return null; }
+            if (CombatPaused)
+                return null;
+            if (BulletPrefab == null)
+            {
+                Debug.LogError("Bullet 프리팹 연결이 필요합니다.", this);
+                return null;
+            }
             SpellBolt bullet = null;
-            while (bulletPool.Count > 0 && bullet == null) bullet = bulletPool.Dequeue();
-            if (bullet == null) { bullet = Instantiate(BulletPrefab, runtimeRoot); CreatedBulletCount++; }
+            while (bulletPool.Count > 0 && bullet == null)
+                bullet = bulletPool.Dequeue();
+            if (bullet == null)
+            {
+                bullet = Instantiate(BulletPrefab, runtimeRoot);
+                CreatedBulletCount++;
+            }
             bullet.transform.position = Player.transform.position + (Vector3)(direction.normalized * .5f);
-            bullet.Initialize(this, direction, element, power, pierces, speed);
+            bullet.Initialize(this, direction, element, power, pierces, speed, sizeMultiplier, maximumDistance);
             bullet.gameObject.SetActive(true);
             activeBullets.Add(bullet);
             return bullet;
         }
         public void RecycleBullet(SpellBolt bullet)
         {
-            if (!activeBullets.Remove(bullet)) return;
+            if (!activeBullets.Remove(bullet))
+                return;
             bullet.gameObject.SetActive(false);
             bulletPool.Enqueue(bullet);
         }
         public bool BeginBoltTargeting()
         {
-            if (CombatPaused || InventoryOpen || BoltRemaining > 0) return false;
-            if (BoltTargeting) { CancelTargeting(); return true; }
-            CancelTargeting(); BoltTargeting = true;
+            if (CombatPaused || InventoryOpen || BoltRemaining > 0)
+                return false;
+            if (BoltTargeting)
+            {
+                CancelTargeting();
+                return true;
+            }
+            CancelTargeting();
+            BoltTargeting = true;
             targetingStartedFrame = Time.frameCount;
             boltAimPoint = (Vector2)Player.transform.position + Player.Facing * 3;
-            RefreshBoltPreview(); boltPreview.gameObject.SetActive(true);
-            Notify("물방울 · 빨간 실선으로 조준 후 클릭 / 터치는 드래그 후 떼어 발사"); return true;
+            RefreshBoltPreview();
+            boltPreview.gameObject.SetActive(true);
+            Notify("물방울 · 빨간 실선으로 조준 후 클릭 / 터치는 드래그 후 떼어 발사");
+            return true;
         }
         public bool CastBolt(Vector2 point)
         {
-            if (CombatPaused || !BoltTargeting || InventoryOpen || BoltRemaining > 0) return false;
-            if (!FireSkillBolt(point)) return false;
+            if (CombatPaused || !BoltTargeting || InventoryOpen || BoltRemaining > 0)
+                return false;
+            if (!FireSkillBolt(point))
+                return false;
             CancelTargeting();
-            Notify("물방울 · 지정한 방향으로 발사"); return true;
+            Notify("물방울 · 지정한 방향으로 발사");
+            return true;
         }
         bool FireSkillBolt(Vector2 point)
         {
             Vector2 direction = point - (Vector2)Player.transform.position;
-            if (direction.sqrMagnitude < .04f) return false;
-            if (FireBolt(direction.normalized, Element.Water, BoltPower, 2, 11f) == null) return false;
-            nextBolt = Time.time + BoltCooldown; return true;
+            if (direction.sqrMagnitude < .04f)
+                return false;
+            if (FireBolt(direction.normalized, SkillElement(SkillId.WaterBolt), SkillPower(SkillId.WaterBolt), 2, 11f,
+                SkillSize(SkillId.WaterBolt), waterDistance) == null)
+                return false;
+            nextBolt = Time.time + BoltCooldown;
+            return true;
         }
         public bool BeginAreaTargeting()
         {
-            if (CombatPaused || InventoryOpen || AreaRemaining > 0) return false;
-            if (AreaTargeting) { CancelTargeting(); return true; }
-            CancelTargeting(); targetingStartedFrame = Time.frameCount;
+            if (CombatPaused || InventoryOpen || AreaRemaining > 0)
+                return false;
+            if (AreaTargeting)
+            {
+                CancelTargeting();
+                return true;
+            }
+            CancelTargeting();
+            targetingStartedFrame = Time.frameCount;
             AreaTargeting = true;
+            targetPreview.transform.localScale = Vector2.one * (AreaRadius * SkillSize(SkillId.FireArea) * 2);
             previewPoint = ClampAreaPoint((Vector2)Player.transform.position + Player.Facing * 2.5f);
             targetPreview.transform.position = previewPoint;
             targetPreview.gameObject.SetActive(true);
-            Notify("불꽃 장판 · 전투 화면에서 시전 위치 선택 / 다시 누르면 취소"); return true;
+            Notify("불꽃 장판 · 전투 화면에서 시전 위치 선택 / 다시 누르면 취소");
+            return true;
         }
         public bool CastArea(Vector2 point)
         {
-            if (CombatPaused || !AreaTargeting || InventoryOpen || AreaRemaining > 0) return false;
-            FireSkillArea(point); CancelTargeting();
-            Notify("불꽃 장판 · 지정 범위 피해"); return true;
+            if (CombatPaused || !AreaTargeting || InventoryOpen || AreaRemaining > 0)
+                return false;
+            FireSkillArea(point);
+            CancelTargeting();
+            Notify("불꽃 장판 · 지정 범위 피해");
+            return true;
         }
         void FireSkillArea(Vector2 point)
         {
             Vector2 center = ClampAreaPoint(point);
             nextArea = Time.time + AreaCooldown;
+            float radius = AreaRadius * SkillSize(SkillId.FireArea);
+            float power = SkillPower(SkillId.FireArea);
             foreach (SlimeEnemy enemy in enemies)
-                if (enemy != null && enemy.Alive && Vector2.Distance(enemy.transform.position, center) <= AreaRadius + enemy.Radius)
-                    enemy.TakeDamage(CombatRules.Damage(Player.Attack, AreaPower, Element.Fire,
+                if (enemy != null && enemy.Alive && Vector2.Distance(enemy.transform.position, center) <= radius + enemy.Radius)
+                    enemy.TakeDamage(CombatRules.Damage(Player.Attack, power, SkillElement(SkillId.FireArea),
                         Player.Bonus, enemy.Resistance), this);
-            FlashAt(center, AreaRadius, new Color(1f, .4f, .12f, .6f), .55f);
+            FlashAt(center, radius, new Color(1f, .4f, .12f, .6f), .55f);
         }
         public void ToggleAutomaticSkill(bool bolt)
         {
-            if (CombatPaused || InventoryOpen) return;
-            if (bolt) { BoltAutomatic = !BoltAutomatic; if (BoltTargeting) CancelTargeting(); }
-            else { AreaAutomatic = !AreaAutomatic; if (AreaTargeting) CancelTargeting(); }
+            if (CombatPaused || InventoryOpen)
+                return;
+            if (bolt)
+            {
+                BoltAutomatic = !BoltAutomatic;
+                if (BoltTargeting)
+                    CancelTargeting();
+            }
+            else
+            {
+                AreaAutomatic = !AreaAutomatic;
+                if (AreaTargeting)
+                    CancelTargeting();
+            }
             bool automatic = bolt ? BoltAutomatic : AreaAutomatic;
             Notify((bolt ? "물방울" : "불꽃 장판") + (automatic ? " · 자동 사용 켜짐" : " · 자동 사용 꺼짐"));
         }
         void TickAutomaticSkills()
         {
-            if (CombatPaused || Time.deltaTime <= 0 || (!BoltAutomatic && !AreaAutomatic)) return;
+            if (CombatPaused || Time.deltaTime <= 0 || (!BoltAutomatic && !AreaAutomatic && !EarthAutomatic))
+                return;
             SlimeEnemy target = NearestEnemy(Player.transform.position);
-            if (target == null) return;
+            if (target == null)
+                return;
             Vector2 point = target.transform.position;
-            if (BoltAutomatic && !BoltTargeting && BoltRemaining <= 0) FireSkillBolt(point);
+            if (BoltAutomatic && !BoltTargeting && BoltRemaining <= 0)
+                FireSkillBolt(point);
             // 지역 지정 사거리 안에 적이 들어올 때까지 기다린다.
             if (AreaAutomatic && !AreaTargeting && AreaRemaining <= 0
                 && Vector2.Distance(Player.transform.position, point) <= AreaRange)
                 FireSkillArea(point);
+            if (EarthAutomatic && EarthAvailable && Skills.Rank(SkillId.Earthquake) > 0 && EarthRemaining <= 0)
+            {
+                Vector2 offset = point - (Vector2)Player.transform.position;
+                float size = SkillSize(SkillId.Earthquake);
+                if (InsideEarthquake(offset, Player.Facing, target.Radius, EarthLength * size, EarthWidth * size))
+                    CastEarthquake(true);
+            }
+        }
+        bool InsideEarthquake(Vector2 offset, Vector2 forward, float radius, float length, float width)
+        {
+            float along = Vector2.Dot(offset, forward) - length * .5f;
+            float across = Vector2.Dot(offset, new Vector2(-forward.y, forward.x));
+            float a = length * .5f + radius, b = width * .5f + radius;
+            return along * along / (a * a) + across * across / (b * b) <= 1;
+        }
+        public bool CastEarthquake(bool automatic = false)
+        {
+            if (CombatPaused || (!automatic && InventoryOpen) || !EarthAvailable || Skills.Rank(SkillId.Earthquake) <= 0 || EarthRemaining > 0)
+                return false;
+            CancelTargeting();
+            nextEarth = Time.time + EarthCooldown;
+            Vector2 origin = Player.transform.position, forward = Player.Facing.normalized;
+            int attack = Player.Attack;
+            float power = SkillPower(SkillId.Earthquake);
+            float size = SkillSize(SkillId.Earthquake), length = EarthLength * size, width = EarthWidth * size;
+            ElementValues bonus = Player.Bonus;
+            foreach (SlimeEnemy enemy in enemies)
+                if (enemy != null && enemy.Alive && InsideEarthquake((Vector2)enemy.transform.position - origin, forward, enemy.Radius, length, width))
+                    enemy.TakeDamage(CombatRules.Damage(attack, power, SkillElement(SkillId.Earthquake), bonus, enemy.Resistance), this);
+            StartCoroutine(EarthWave(origin, forward, length, width));
+            Notify("땅울림 · 전방 타원형 범위");
+            return true;
+        }
+        public void ToggleEarthAutomatic()
+        {
+            if (CombatPaused || InventoryOpen || !EarthAvailable || Skills.Rank(SkillId.Earthquake) <= 0)
+                return;
+            EarthAutomatic = !EarthAutomatic;
+            Notify("땅울림 · 자동 사용 " + (EarthAutomatic ? "켜짐" : "꺼짐"));
+        }
+        IEnumerator EarthWave(Vector2 origin, Vector2 forward, float length, float width)
+        {
+            var root = new GameObject("EarthWave").transform;
+            root.SetParent(runtimeRoot, false);
+            root.position = origin + forward * (length * .5f);
+            root.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(forward.y, forward.x) * Mathf.Rad2Deg - 90);
+            var tiles = new List<SpriteRenderer>();
+            var positions = new List<Vector3>();
+            for (int y = 0; y < 7; y++)
+                for (int x = -3; x <= 3; x++)
+                {
+                    Vector2 p = new Vector2(x / 3.5f, (y - 3) / 3.5f);
+                    if (p.sqrMagnitude > 1)
+                        continue;
+                    Vector3 position = new Vector3(p.x * width * .5f, p.y * length * .5f, 0);
+                    positions.Add(position);
+                    tiles.Add(Visuals.Shape("GroundWave", root, position, new Vector2(width / 8, length / 8),
+                        PrototypeVisuals.ElementColor(SkillElement(SkillId.Earthquake)), -4, false));
+                }
+            float elapsed = 0;
+            const float duration = .65f;
+            while (elapsed < duration && root != null)
+            {
+                if (!CombatPaused)
+                    elapsed += Time.deltaTime;
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    float wave = Mathf.Sin(elapsed * 18 - positions[i].y * 4) * .14f;
+                    tiles[i].transform.localPosition = positions[i] + Vector3.up * wave;
+                    Color color = PrototypeVisuals.ElementColor(SkillElement(SkillId.Earthquake));
+                    color.a = 1 - Mathf.Clamp01(elapsed / duration);
+                    tiles[i].color = color;
+                }
+                yield return null;
+            }
+            if (root != null)
+                Destroy(root.gameObject);
         }
         public void CancelTargeting()
         {
-            AreaTargeting = false; BoltTargeting = false;
-            targetPreview.gameObject.SetActive(false); boltPreview.gameObject.SetActive(false);
+            AreaTargeting = false;
+            BoltTargeting = false;
+            targetPreview.gameObject.SetActive(false);
+            boltPreview.gameObject.SetActive(false);
+        }
+        public bool BeginLevelUp()
+        {
+            if (!CanLevelUp)
+                return false;
+            float bolt = BoltRemaining, area = AreaRemaining;
+            if (!Skills.Begin(Experience, LevelBalance, Time.unscaledTime, out int cost))
+                return false;
+            Experience -= cost;
+            BeginCardPause(bolt, area);
+            Skills.Publish();
+            MarkProgressChanged(true);
+            return true;
+        }
+        void BeginCardPause(float bolt, float area)
+        {
+            pausedBolt = bolt;
+            pausedArea = area;
+            pausedEarth = Mathf.Max(0, nextEarth - Time.time);
+            SyncCardFocus();
+            CancelTargeting();
+            // 배낭과 보스 등장 중에는 시작하지 않는다. 카드 화면은 닫을 수 없다.
+            Notify("스킬 카드 선택 · 전투 정지");
+        }
+        public bool PreviewCard(int slot) => !SaveBlocked && Skills.Select(slot, LevelBalance, Time.unscaledTime);
+        public bool RerollCards() => !SaveBlocked && Skills.Reroll(LevelBalance, Time.unscaledTime);
+        public bool DeleteCard() => !SaveBlocked && Skills.Delete(LevelBalance, Time.unscaledTime);
+        public bool ExcludeCard() => !SaveBlocked && Skills.Exclude(LevelBalance, Time.unscaledTime);
+        public bool ResolveCard(bool automatic = false)
+        {
+            if (SaveBlocked || !Skills.Resolve(automatic, LevelBalance, Time.unscaledTime, out SkillCard card))
+                return false;
+            if (card.IsGold)
+                Gold = StageRules.Add(Gold, LevelBalance.FallbackGold);
+            if (!CardSelectionOpen)
+            {
+                nextBolt = Time.time + pausedBolt;
+                nextArea = Time.time + pausedArea;
+                nextEarth = Time.time + pausedEarth;
+                cardResumeFrame = Time.frameCount;
+            }
+            Skills.Publish();
+            Notify(card.IsGold ? $"카드 보상 · {LevelBalance.FallbackGold}골드"
+                : $"{Skills.Definitions[card.Skill].Name} Lv.{Skills.Rank(card.Skill)}");
+            if (!CardSelectionOpen && Farming && StageKills >= KillGoal)
+            {
+                RequestTransition(Transition.BossIntro);
+            }
+
+            MarkProgressChanged(true);
+            return true;
+        }
+        public bool BeginSkillRedistribution()
+        {
+            if (CombatPaused || InventoryOpen)
+                return false;
+            float bolt = BoltRemaining, area = AreaRemaining;
+            if (!Skills.BeginRedistribution(LevelBalance, Time.unscaledTime, out long refund))
+                return false;
+            Gold = (int)System.Math.Min(int.MaxValue, (long)Gold + refund);
+            if (Skills.Choosing)
+                BeginCardPause(bolt, area);
+            else
+                CancelTargeting();
+            Skills.Publish();
+            Notify($"스킬 투자 초기화 · {refund:N0}골드 반환");
+            MarkProgressChanged(true);
+            return true;
+        }
+        public bool EnhanceSkill(SkillId id, bool size)
+        {
+            if (CombatPaused || !Skills.Enhance(id, size, Gold, out int cost))
+                return false;
+            Gold -= cost;
+            Skills.Publish();
+            Notify($"{Skills.Definitions[id].Name} {(size ? "크기" : "피해")} 강화 · {cost}골드");
+            MarkProgressChanged(true);
+            return true;
+        }
+
+        public bool BuyPermanentUpgrade(UpgradeStat stat)
+        {
+            if (CombatPaused || !System.Enum.IsDefined(typeof(UpgradeStat), stat))
+            {
+                return false;
+            }
+
+            int current = stat == UpgradeStat.Attack ? Player.Attack
+                : stat == UpgradeStat.MaxHealth ? Player.MaxHealth : Player.Defense;
+            if (current == int.MaxValue)
+            {
+                return false;
+            }
+
+            int oldMaximum = Player.MaxHealth;
+            if (!Permanent.TryBuy(stat, Gold, out int cost))
+            {
+                return false;
+            }
+
+            Gold -= cost;
+            Player.Recalculate(Inventory);
+            if (stat == UpgradeStat.MaxHealth && gameData.HealOnHealthUpgrade)
+            {
+                Player.RestoreHealth(Player.MaxHealth - oldMaximum);
+            }
+
+            Permanent.Publish();
+            Notify($"{Permanent.Definition(stat).Name} Lv.{Permanent.Level(stat)} · {cost:N0}골드 사용");
+            MarkProgressChanged(true);
+            return true;
+        }
+        public void OpenRedistributionMenu() => hud.OpenReset();
+        void TickPet(float delta)
+        {
+            pet.enabled = Inventory.PetEquipped;
+            if (!pet.enabled || CombatPaused)
+                return;
+            Vector2 desired = ClampToArena((Vector2)Player.transform.position + new Vector2(.75f, -.5f));
+            pet.transform.position = Vector2.Lerp(pet.transform.position, desired, Mathf.Clamp01(delta * 8));
+            petAttackTimer -= delta;
+            var target = NearestEnemy(pet.transform.position);
+            if (target == null || petAttackTimer > 0 || Vector2.Distance(pet.transform.position, target.transform.position) > 3.5f)
+                return;
+            Vector2 direction = (target.transform.position - pet.transform.position).normalized;
+            var bullet = FireBolt(direction, Element.Neutral, .35f, 0, 8f, .7f);
+            if (bullet != null)
+            {
+                bullet.transform.position = pet.transform.position;
+                petAttackTimer = 1.5f;
+            }
+        }
+        void OnApplicationFocus(bool focused)
+        {
+            applicationFocused = focused;
+            SyncCardFocus();
+            if (!focused)
+            {
+                SaveProgress();
+            }
+        }
+        void OnApplicationPause(bool paused)
+        {
+            applicationPaused = paused;
+            SyncCardFocus();
+            if (paused)
+            {
+                SaveProgress();
+            }
+        }
+        void SyncCardFocus()
+        {
+            bool suspended = !applicationFocused || applicationPaused;
+            if (suspended && CardSelectionOpen && !cardFocusLost)
+            {
+                cardFocusLost = true;
+                cardFocusLostAt = Time.unscaledTime;
+            }
+            else if (!suspended && cardFocusLost)
+            {
+                Skills?.DelayChoice(Mathf.Max(0, Time.unscaledTime - cardFocusLostAt));
+                cardFocusLost = false;
+            }
         }
         public bool ToggleEquipment(int index)
         {
-            if (CombatPaused) return false;
-            if (!Inventory.Toggle(index)) { Notify("장비를 배치할 빈 공간이 없어."); return false; }
-            Player.Recalculate(Inventory); return true;
+            if (CombatPaused)
+                return false;
+            if (!Inventory.Toggle(index))
+            {
+                Notify("장비를 배치할 빈 공간이 없어.");
+                return false;
+            }
+            Player.Recalculate(Inventory);
+            MarkProgressChanged(true);
+            return true;
         }
         public bool PlaceEquipment(int id, int x, int y)
         {
-            if (CombatPaused) return false;
-            if (!Inventory.Place(id, x, y)) { Notify("경계 또는 다른 장비와 겹쳐 배치할 수 없어."); return false; }
-            Player.Recalculate(Inventory); return true;
+            if (CombatPaused)
+                return false;
+            if (!Inventory.Place(id, x, y))
+            {
+                Notify("경계 또는 다른 장비와 겹쳐 배치할 수 없어.");
+                return false;
+            }
+            Player.Recalculate(Inventory);
+            MarkProgressChanged(true);
+            return true;
         }
         public bool RemoveEquipment(int id)
         {
-            if (CombatPaused || !Inventory.Remove(id)) return false;
-            Player.Recalculate(Inventory); return true;
+            if (CombatPaused || !Inventory.Remove(id))
+                return false;
+            Player.Recalculate(Inventory);
+            MarkProgressChanged(true);
+            return true;
         }
         public bool DrawEquipment()
         {
-            if (CombatPaused) return false;
-            if (Gold < EquipmentCatalog.DrawPrice) { Notify("장비 뽑기에 골드 30이 필요해."); return false; }
+            if (CombatPaused)
+                return false;
+            if (Gold < EquipmentCatalog.DrawPrice)
+            {
+                Notify($"장비 뽑기에 골드 {EquipmentCatalog.DrawPrice:N0}이 필요해.");
+                return false;
+            }
             EquipmentDefinition definition = EquipmentCatalog.At(Random.Range(0, EquipmentCatalog.Count));
-            if (Inventory.Add(new EquipmentItem(definition)) == 0) return false;
+            if (Inventory.Add(new EquipmentItem(definition)) == 0)
+                return false;
             Gold -= EquipmentCatalog.DrawPrice;
             Notify($"{definition.Name} 획득! 보유 목록에서 배치해줘.");
+            MarkProgressChanged(true);
             return true;
         }
         internal void RecordKill(SlimeEnemy enemy)
         {
-            if (CombatPaused || !enemies.Contains(enemy)) return;
+            if (CombatPaused || !enemies.Contains(enemy))
+                return;
             Kills = StageRules.Add(Kills, 1);
             Gold = StageRules.Add(Gold, enemy.GoldReward);
             Experience = StageRules.Add(Experience, enemy.ExperienceReward);
+            MarkProgressChanged();
             if (enemy.IsBoss)
             {
-                if (Phase == BattlePhase.BossBattle && enemy == Boss) RequestTransition(Transition.NextStage);
+                if (Phase == BattlePhase.BossBattle && enemy == Boss)
+                    RequestTransition(Transition.NextStage);
                 return;
             }
-            if (!Farming) return;
+            if (!Farming)
+                return;
             StageKills = Mathf.Min(KillGoal, StageRules.Add(StageKills, 1));
-            if (ProgressKills >= KillGoal) RequestTransition(Transition.BossIntro);
+            if (ProgressKills >= KillGoal)
+                RequestTransition(Transition.BossIntro);
         }
         public void OnPlayerRevived()
         {
@@ -441,7 +1050,8 @@ namespace MallowSpellpack
         bool ApplyPendingTransition()
         {
             Transition transition = pendingTransition;
-            if (transition == Transition.None) return false;
+            if (transition == Transition.None)
+                return false;
             pendingTransition = Transition.None;
             ClearBattlefield();
             if (transition == Transition.BossIntro)
@@ -453,7 +1063,8 @@ namespace MallowSpellpack
                 Boss = CreateEnemy(point, Element.Neutral, true);
                 normalCameraPosition = BattleCamera.transform.position;
                 normalCameraSize = BattleCamera.orthographicSize;
-                introElapsed = 0; introDuration = Mathf.Max(.1f, StageBalance.BossIntroDuration);
+                introElapsed = 0;
+                introDuration = Mathf.Max(.1f, StageBalance.BossIntroDuration);
                 Notify($"스테이지 {Stage} · 보스 등장!");
             }
             else
@@ -471,35 +1082,46 @@ namespace MallowSpellpack
                 Phase = BattlePhase.Farming;
                 SpawnInitialEnemies();
                 if (transition == Transition.RestartStage)
+                {
+                    ResetSkillCooldowns();
                     Debug.Log($"[HP 0 복귀 완료] stage={Stage}, phase={Phase}, HP={Player.Health}/{Player.MaxHealth}, firstKills={StageKills}, retryKills={RetryKills}, enemies={enemies.Count}", this);
+                }
             }
             return true;
         }
         void SpawnInitialEnemies()
         {
             spawnTimer = Mathf.Max(.1f, SpawnInterval);
-            for (int i = 0; i < Mathf.Min(6, EnemyLimit); i++) SpawnFromEdge();
+            for (int i = 0; i < Mathf.Min(6, EnemyLimit); i++)
+                SpawnFromEdge();
         }
         void ClearBattlefield()
         {
             CancelTargeting();
             foreach (SlimeEnemy enemy in enemies)
             {
-                if (enemy == null) continue;
+                if (enemy == null)
+                    continue;
                 // 전환으로 제거한 적은 처치·보상으로 계산하지 않는다.
-                enemy.gameObject.SetActive(false); Destroy(enemy.gameObject);
+                enemy.gameObject.SetActive(false);
+                Destroy(enemy.gameObject);
             }
-            enemies.Clear(); Boss = null;
+            enemies.Clear();
+            Boss = null;
             for (int i = activeBullets.Count - 1; i >= 0; i--)
             {
-                if (activeBullets[i] != null) activeBullets[i].Despawn();
-                else activeBullets.RemoveAt(i);
+                if (activeBullets[i] != null)
+                    activeBullets[i].Despawn();
+                else
+                    activeBullets.RemoveAt(i);
             }
         }
         void TickBossIntro(float delta)
         {
             // 전투 시계만 정지한다. 전역 timeScale은 바꾸지 않아 카메라·HUD는 계속 갱신된다.
-            nextBolt += delta; nextArea += delta;
+            nextBolt += delta;
+            nextArea += delta;
+            nextEarth += delta;
             introElapsed += delta;
             float time = Mathf.Clamp01(introElapsed / introDuration);
             float focus = time < .2f ? Mathf.SmoothStep(0, 1, time / .2f)
@@ -511,22 +1133,168 @@ namespace MallowSpellpack
                 BattleCamera.transform.position = Vector3.Lerp(normalCameraPosition, point, focus);
                 BattleCamera.orthographicSize = Mathf.Lerp(normalCameraSize, Mathf.Min(normalCameraSize, 4.5f), focus);
             }
-            if (time < 1) return;
+            if (time < 1)
+                return;
             RestoreBattleCamera();
             Phase = BattlePhase.BossBattle;
             Notify($"스테이지 {Stage} · 보스 전투");
         }
         void RestoreBattleCamera()
         {
-            if (BattleCamera == null) return;
+            if (BattleCamera == null)
+                return;
             BattleCamera.transform.position = normalCameraPosition;
             BattleCamera.orthographicSize = normalCameraSize;
         }
         void OnDisable()
         {
-            if (Phase == BattlePhase.BossIntro) RestoreBattleCamera();
+            SaveProgress();
+            if (Phase == BattlePhase.BossIntro)
+                RestoreBattleCamera();
         }
-        public void Notify(string text) { Message = text; messageUntil = Time.unscaledTime + 3.5f; }
+
+        private void OnApplicationQuit() => SaveProgress();
+
+        private void OnProgressChanged() => MarkProgressChanged();
+
+        public void MarkProgressChanged(bool immediate = false)
+        {
+            if (saveStore != null && saveStore.WritesBlocked)
+            {
+                return;
+            }
+            saveDirty = true;
+            if (immediate)
+            {
+                SaveProgress();
+            }
+        }
+
+        private bool ApplySavedProgress(PlayerSaveDto saved)
+        {
+            if (saved.Gold < 0 || saved.Experience < 0 || saved.Stage < 1 || saved.StageKills < 0 || saved.TotalKills < 0
+                || saved.Health < 1 || !System.Enum.IsDefined(typeof(BattlePhase), saved.Phase)
+                || !ValidCooldown(saved.WaterCooldown) || !ValidCooldown(saved.FireCooldown) || !ValidCooldown(saved.EarthCooldown))
+            {
+                return false;
+            }
+
+            var inventory = EquipmentInventory.Restore(saved.Equipment, saved.Columns, saved.Rows);
+            var permanent = new PermanentProgression(gameData.Upgrades);
+            permanent.Restore(saved.Upgrades);
+            var skills = new SkillProgression(LevelBalance, EarthAvailable);
+            skills.Restore(saved.Skills, LevelBalance, Time.unscaledTime, saved.SchemaVersion);
+            bool boss = saved.Phase == BattlePhase.BossIntro || saved.Phase == BattlePhase.BossBattle;
+            if (boss && (skills.Choosing || saved.BossHealth < 1))
+            {
+                return false;
+            }
+
+            Inventory = inventory;
+            Permanent = permanent;
+            Skills = skills;
+            Gold = saved.Gold;
+            Experience = saved.Experience;
+            Stage = saved.Stage;
+            Kills = saved.TotalKills;
+            StageKills = boss && !gameData.RestoreBossBattle ? 0 : Mathf.Min(saved.StageKills, StageBalance.Goal(Stage));
+            BoltAutomatic = saved.WaterAutomatic;
+            AreaAutomatic = saved.FireAutomatic;
+            EarthAutomatic = saved.EarthAutomatic;
+            ResetSkillCooldowns();
+            loadedProgress = saved;
+            if (saved.ContentVersion != gameData.ContentVersion)
+            {
+                Debug.Log("[저장] 데이터 버전 변경 · ID/단계/배치 호환 검사 후 복원", this);
+            }
+
+            return true;
+        }
+
+        private static bool ValidCooldown(float value) => !float.IsNaN(value) && !float.IsInfinity(value) && value >= 0;
+
+        private void ResetSkillCooldowns()
+        {
+            // 재접속과 사망 재시작은 즉시 사용 가능하다. Awake의 미정의 시각을 더하지 않는다.
+            nextBolt = nextArea = nextEarth = 0;
+            pausedBolt = pausedArea = pausedEarth = 0;
+        }
+
+        private PlayerSaveDto CaptureProgress()
+        {
+            int stage = Stage;
+            int stageKills = StageKills;
+            BattlePhase phase = Phase;
+            if (pendingTransition == Transition.NextStage)
+            {
+                stage = StageRules.Add(stage, 1);
+                stageKills = 0;
+                phase = BattlePhase.Farming;
+            }
+            else if (pendingTransition == Transition.RestartStage)
+            {
+                stageKills = 0;
+                phase = BattlePhase.Farming;
+            }
+            else if (pendingTransition == Transition.BossIntro)
+            {
+                phase = BattlePhase.BossIntro;
+            }
+
+            return new PlayerSaveDto
+            {
+                ContentVersion = gameData.ContentVersion,
+                Gold = Gold,
+                Experience = Experience,
+                Stage = stage,
+                StageKills = stageKills,
+                TotalKills = Kills,
+                Health = Player.Health,
+                Phase = phase,
+                BossHealth = phase == BattlePhase.BossIntro || phase == BattlePhase.BossBattle
+                    ? (Boss != null && Boss.Alive ? Boss.Health : StageBalance.Stats(stage, EnemyHealth, true).Health) : 0,
+                WaterAutomatic = BoltAutomatic,
+                FireAutomatic = AreaAutomatic,
+                EarthAutomatic = EarthAutomatic,
+                // 기존 저장과의 호환을 위해 필드는 유지하되 세션의 대기 시간을 넘기지 않는다.
+                WaterCooldown = 0,
+                FireCooldown = 0,
+                EarthCooldown = 0,
+                Columns = Inventory.Columns,
+                Rows = Inventory.Rows,
+                Equipment = Inventory.Capture(),
+                Upgrades = Permanent.Capture(),
+                Skills = Skills.Capture(LevelBalance, cardFocusLost ? cardFocusLostAt : Time.unscaledTime)
+            };
+        }
+
+        private void SaveProgress()
+        {
+            if (!initialized || Player == null || saveStore == null)
+            {
+                return;
+            }
+
+            if (saveStore.WritesBlocked)
+            {
+                saveDirty = false;
+                return;
+            }
+
+            bool success = saveStore.Save(CaptureProgress());
+            saveDirty = !success;
+            nextSave = Time.unscaledTime + 5;
+            if (!success)
+            {
+                Debug.LogWarning("[저장] " + saveStore.LastError, this);
+                Notify("자동 저장 실패 · 저장 공간과 Console을 확인하세요");
+            }
+        }
+        public void Notify(string text)
+        {
+            Message = text;
+            messageUntil = Time.unscaledTime + 3.5f;
+        }
         public void FlashAt(Vector2 point, float radius, Color color, float duration)
         {
             StartCoroutine(Fade(Visuals.Shape("Impact", runtimeRoot, point,
@@ -534,15 +1302,22 @@ namespace MallowSpellpack
         }
         IEnumerator Fade(SpriteRenderer renderer, float duration)
         {
-            Color color = renderer.color; float remaining = duration;
+            Color color = renderer.color;
+            float remaining = duration;
             while (remaining > 0 && renderer != null)
             {
-                remaining -= Time.deltaTime;
+                if (!CombatPaused)
+                    remaining -= Time.deltaTime;
                 renderer.color = new Color(color.r, color.g, color.b, color.a * Mathf.Max(0, remaining / duration));
                 yield return null;
             }
-            if (renderer != null) Destroy(renderer.gameObject);
+            if (renderer != null)
+                Destroy(renderer.gameObject);
         }
-        void OnDestroy() { StopAllCoroutines(); Visuals?.Dispose(); }
+        void OnDestroy()
+        {
+            StopAllCoroutines();
+            Visuals?.Dispose();
+        }
     }
 }

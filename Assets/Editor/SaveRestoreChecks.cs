@@ -1,0 +1,416 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+
+namespace MallowSpellpack.Editor
+{
+    public static class SaveRestoreChecks
+    {
+        [Serializable]
+        public sealed class Report
+        {
+            public string Directory;
+            public List<string> Passed = new List<string>();
+            public List<string> Failed = new List<string>();
+        }
+
+        [Serializable]
+        private sealed class Envelope
+        {
+            public int SchemaVersion = 1;
+            public string Payload;
+            public string Hash;
+        }
+
+        private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        [MenuItem("Mallow/검증/저장 복원 회귀 검사")]
+        public static void RunFromMenu()
+        {
+            Report report = Run();
+            Debug.Log($"저장 복원 검사: 통과 {report.Passed.Count}, 실패 {report.Failed.Count}\n{report.Directory}");
+        }
+
+        public static Report Run()
+        {
+            if (EditorApplication.isPlaying)
+            {
+                throw new InvalidOperationException("Play Mode를 종료한 뒤 저장 복원 검사를 실행하세요.");
+            }
+
+            string root = Path.GetFullPath(Path.Combine(Application.dataPath,
+                "../Library/SaveRestoreChecks/" + Guid.NewGuid().ToString("N")));
+            Directory.CreateDirectory(root);
+            var report = new Report { Directory = root };
+            GameTablesDto game = GameData.Current;
+            LevelUpRules rules = JsonUtility.FromJson<LevelUpRules>(JsonUtility.ToJson(game.LevelUp));
+            var probe = new GameObject("SaveRestoreChecks") { hideFlags = HideFlags.HideAndDontSave };
+            probe.SetActive(false);
+            MallowPrototype world = probe.AddComponent<MallowPrototype>();
+            typeof(MallowPrototype).GetField("gameData", PrivateInstance).SetValue(world, game);
+            world.LevelBalance = rules;
+            world.StageBalance = JsonUtility.FromJson<StageRules>(JsonUtility.ToJson(game.Stage));
+            var apply = (Func<PlayerSaveDto, bool>)Delegate.CreateDelegate(typeof(Func<PlayerSaveDto, bool>),
+                world, typeof(MallowPrototype).GetMethod("ApplySavedProgress", PrivateInstance));
+
+            try
+            {
+                Check(report, "current-normal-growth-and-equipment", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    PlayerSaveStore store = Write(root, "normal", data);
+                    Require(store.TryLoad(apply, out bool recovered) && !recovered, "정상 저장 복원 실패");
+                    Require(!world.CardSelectionOpen && world.Gold == data.Gold && world.Experience == data.Experience
+                        && world.Stage == data.Stage && world.Kills == data.TotalKills, "성장 상태 불일치");
+                    Require(world.Inventory.AtCell(0, 0) == data.Equipment[0].InstanceId
+                        && world.Inventory.Capture().Length == data.Equipment.Length, "보유/배치 불일치");
+                    Require(world.Permanent.Capture()[0].Level == data.Upgrades[0].Level
+                        && world.Skills.Enhancement(SkillId.WaterBolt, false) == 2
+                        && world.Skills.SpentEnhancementGold == 60, "투자 상태 불일치");
+                    Require(world.BoltAutomatic && world.AreaAutomatic && !store.WritesBlocked, "자동 설정/기록 상태 불일치");
+                });
+
+                Check(report, "legacy-empty-selection-migration", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.SchemaVersion = 1;
+                    PlayerSaveStore store = Write(root, "legacy-empty", data);
+                    string before = File.ReadAllText(store.Path);
+                    Require(store.TryLoad(apply, out bool recovered) && !recovered && !world.CardSelectionOpen,
+                        "이전 빈 선택 객체를 선택 없음으로 복원하지 못함");
+                    Require(before == File.ReadAllText(store.Path)
+                        && Directory.GetFiles(Path.GetDirectoryName(store.Path), "*.invalid-*").Length == 0,
+                        "정상 이전 저장을 변조/손상 처리함");
+                });
+
+                Check(report, "reconnect-clears-inflated-skill-cooldowns", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.WaterCooldown = 80;
+                    data.FireCooldown = 103;
+                    data.EarthCooldown = 101;
+                    foreach (int version in new[] { 1, PlayerSaveDto.CurrentSchemaVersion })
+                    {
+                        data.SchemaVersion = version;
+                        PlayerSaveStore store = Write(root, "cooldown-reset-" + version, data);
+                        Require(store.TryLoad(apply, out _) && world.BoltRemaining == 0
+                            && world.AreaRemaining == 0 && world.EarthRemaining == 0,
+                            "재접속 시 이전 쿨다운을 초기화하지 않음");
+                        Require(world.BoltAutomatic && world.AreaAutomatic && world.Gold == data.Gold,
+                            "쿨다운 초기화가 자동 설정/성장을 변경함");
+                    }
+                });
+
+                Check(report, "current-active-selection", () => AssertChoice(root, "current-choice", 2, rules, apply, world));
+                Check(report, "legacy-active-selection", () => AssertChoice(root, "legacy-choice", 1, rules, apply, world));
+
+                Check(report, "redistribution-investment-preserved", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    var skills = new SkillProgression(rules, true);
+                    skills.Restore(data.Skills, rules, 100);
+                    Require(skills.BeginRedistribution(rules, 100, out long refund) && refund == 60,
+                        "재분배 준비 실패");
+                    data.Skills = skills.Capture(rules, 100.2f);
+                    PlayerSaveStore store = Write(root, "redistribution", data);
+                    Require(store.TryLoad(apply, out _) && world.Skills.Redistributing
+                        && world.Skills.RedistributionRemaining == 2 && world.Skills.SpentEnhancementGold == 0,
+                        "재분배 회차/원장 불일치");
+                });
+
+                Check(report, "capture-time-bounded-at-long-session", () =>
+                {
+                    var skills = new SkillProgression(rules, true);
+                    Require(skills.Begin(10000, rules, 32768, out _), "선택 시작 실패");
+                    SkillProgressDto saved = skills.Capture(rules, 32768);
+                    Require(saved.Selection.EntranceRemaining <= Mathf.Max(.1f, rules.CardEntranceDuration)
+                        && saved.Selection.SelectionRemaining <= Mathf.Max(.1f, rules.CardEntranceDuration) + LevelUpRules.SelectionSeconds,
+                        "부동소수점 오차로 제한시간 초과 저장");
+                    var restored = new SkillProgression(rules, true);
+                    restored.Restore(JsonUtility.FromJson<SkillProgressDto>(JsonUtility.ToJson(saved)), rules, 0);
+                    Require(restored.Choosing, "장시간 플레이의 선택 복원 실패");
+                });
+
+                Check(report, "legacy-small-time-rounding", () =>
+                {
+                    PlayerSaveDto data = CreateChoice(rules);
+                    data.SchemaVersion = 1;
+                    data.Skills.Selection.EntranceRemaining = rules.CardEntranceDuration + .001f;
+                    data.Skills.Selection.SelectionRemaining = rules.CardEntranceDuration + LevelUpRules.SelectionSeconds + .001f;
+                    PlayerSaveStore store = Write(root, "legacy-rounding", data);
+                    Require(store.TryLoad(apply, out _) && world.CardSelectionOpen
+                        && world.Skills.SelectionDeadline - Time.unscaledTime <= rules.CardEntranceDuration + LevelUpRules.SelectionSeconds + .0001f,
+                        "이전 시간 반올림 호환/상한 제한 실패");
+                });
+
+                Check(report, "reject-active-with-empty-selection", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.Skills.Choosing = true;
+                    AssertRejected(root, "active-empty", data, apply);
+                });
+                Check(report, "reject-inactive-with-real-cards", () =>
+                {
+                    PlayerSaveDto data = CreateChoice(rules);
+                    data.Skills.Choosing = false;
+                    AssertRejected(root, "inactive-real", data, apply);
+                });
+                Check(report, "reject-partial-legacy-selection", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.SchemaVersion = 1;
+                    data.Skills.Selection = new CardStateDto { Gold = new bool[1], Skills = new SkillId[0] };
+                    AssertRejected(root, "legacy-partial", data, apply);
+                });
+                Check(report, "reject-invalid-card-id", () =>
+                {
+                    PlayerSaveDto data = CreateChoice(rules);
+                    data.Skills.Selection.Skills[0] = (SkillId)999;
+                    data.Skills.Selection.Gold[0] = false;
+                    AssertRejected(root, "invalid-card", data, apply);
+                });
+                Check(report, "reject-excessive-selection-time", () =>
+                {
+                    PlayerSaveDto data = CreateChoice(rules);
+                    data.Skills.Selection.SelectionRemaining = 600;
+                    AssertRejected(root, "excessive-time", data, apply);
+                });
+                Check(report, "reject-unknown-schema", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.SchemaVersion = 999;
+                    AssertRejected(root, "unknown-schema", data, apply);
+                });
+
+                Check(report, "both-invalid-preserve-and-block-writes", () =>
+                {
+                    var store = new PlayerSaveStore(Path.Combine(root, "both-invalid"));
+                    Directory.CreateDirectory(Path.GetDirectoryName(store.Path));
+                    File.WriteAllText(store.Path, "invalid-primary");
+                    File.WriteAllText(store.Path + ".bak", "invalid-backup");
+                    Require(!store.TryLoad(apply, out _) && store.WritesBlocked, "실패한 저장 기록 미차단");
+                    Require(!store.Save(CreateFixture()) && File.ReadAllText(store.Path) == "invalid-primary"
+                        && File.ReadAllText(store.Path + ".bak") == "invalid-backup", "실패 원본 덮어쓰기");
+                });
+
+                Check(report, "backup-recovery-does-not-back-up-invalid-primary", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    PlayerSaveStore store = Write(root, "recover-backup", data);
+                    File.Copy(store.Path, store.Path + ".bak");
+                    string backup = File.ReadAllText(store.Path + ".bak");
+                    File.WriteAllText(store.Path, "invalid-primary");
+                    Require(store.TryLoad(apply, out bool recovered) && recovered && !store.WritesBlocked,
+                        "유효 백업 복원 실패");
+                    data.Gold++;
+                    Require(store.Save(data), "복구 후 기록 실패: " + store.LastError);
+                    Require(backup == File.ReadAllText(store.Path + ".bak"),
+                        "복구 기록이 유효 백업을 손상 원본으로 교체함");
+                    Require(new PlayerSaveStore(Path.GetDirectoryName(store.Path)).TryLoad(apply, out recovered)
+                        && !recovered && world.Gold == data.Gold, "복구 후 새 주 저장 재접속 실패");
+                });
+
+                Check(report, "missing-primary-valid-backup", () =>
+                {
+                    var store = new PlayerSaveStore(Path.Combine(root, "backup-only"));
+                    Directory.CreateDirectory(Path.GetDirectoryName(store.Path));
+                    WriteEnvelope(store.Path + ".bak", CreateFixture());
+                    Require(store.TryLoad(apply, out bool recovered) && recovered, "백업만 있는 저장 복원 실패");
+                });
+                Check(report, "existing-profile-requires-validated-load", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    PlayerSaveStore store = Write(root, "load-required", data);
+                    string original = File.ReadAllText(store.Path);
+                    Require(!store.Save(data) && store.WritesBlocked && original == File.ReadAllText(store.Path),
+                        "검증하지 않은 기존 저장을 덮어씀");
+                    Require(store.TryLoad(apply, out _) && store.Save(data), "검증 후 기록까지 차단함");
+                });
+                Check(report, "locked-primary-keeps-backup-write-protected", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    PlayerSaveStore store = Write(root, "locked-primary", data);
+                    File.Copy(store.Path, store.Path + ".bak");
+                    using (var locked = new FileStream(store.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        Require(store.TryLoad(apply, out bool recovered) && recovered && store.WritesBlocked
+                            && !store.Save(data), "원본 보존 실패 뒤 기록을 허용함");
+                    }
+                });
+                Check(report, "hash-mismatch-is-rejected", () =>
+                {
+                    PlayerSaveStore store = Write(root, "hash-mismatch", CreateFixture());
+                    string original = File.ReadAllText(store.Path).Replace("\\\"Gold\\\":123", "\\\"Gold\\\":999");
+                    File.WriteAllText(store.Path, original);
+                    Require(!store.TryLoad(apply, out _) && store.WritesBlocked
+                        && original == File.ReadAllText(store.Path), "해시 불일치 저장을 허용하거나 변조함");
+                });
+                Check(report, "archive-only-is-not-a-new-profile", () =>
+                {
+                    var store = new PlayerSaveStore(Path.Combine(root, "archive-only"));
+                    Directory.CreateDirectory(Path.GetDirectoryName(store.Path));
+                    File.WriteAllText(store.Path + ".invalid-previous", "preserved");
+                    Require(!store.TryLoad(apply, out _) && store.WritesBlocked && !store.Save(CreateFixture())
+                        && !File.Exists(store.Path), "보존 사본을 새 진행으로 가림");
+                });
+                Check(report, "new-profile-can-save", () =>
+                {
+                    var store = new PlayerSaveStore(Path.Combine(root, "new-profile"));
+                    Require(!store.TryLoad(apply, out _) && !store.WritesBlocked && store.Save(CreateFixture()),
+                        "새 사용자 기록 차단");
+                    Require(new PlayerSaveStore(Path.GetDirectoryName(store.Path)).TryLoad(apply, out _),
+                        "새 저장 왕복 실패");
+                });
+                Check(report, "legacy-migrates-to-current-on-save", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.SchemaVersion = 1;
+                    PlayerSaveStore store = Write(root, "upgrade", data);
+                    Require(store.TryLoad(apply, out _), "이전 저장 이행 실패");
+                    data.SchemaVersion = PlayerSaveDto.CurrentSchemaVersion;
+                    data.Skills = world.Skills.Capture(rules, Time.unscaledTime);
+                    Require(store.Save(data) && store.TryLoad(apply, out _) && !world.CardSelectionOpen,
+                        "새 형식 재저장/재접속 실패");
+                });
+                Check(report, "invalid-load-does-not-partially-commit-world", () =>
+                {
+                    PlayerSaveDto valid = CreateFixture();
+                    Require(apply(valid), "선행 정상 적용 실패");
+                    int gold = world.Gold;
+                    EquipmentInventory inventory = world.Inventory;
+                    PlayerSaveDto invalid = CreateFixture();
+                    invalid.Gold = 999999;
+                    invalid.Skills.Skills[0].Id = (SkillId)999;
+                    AssertRejected(root, "partial-commit", invalid, apply);
+                    Require(world.Gold == gold && ReferenceEquals(world.Inventory, inventory), "실패 후보가 월드에 일부 적용됨");
+                });
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(probe);
+                File.WriteAllText(Path.Combine(root, "report.json"), JsonUtility.ToJson(report, true));
+            }
+
+            return report;
+        }
+
+        public static PlayerSaveDto CreateFixture()
+        {
+            GameTablesDto game = GameData.Current;
+            var inventory = new EquipmentInventory();
+            int staff = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("staff")));
+            int water = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("water")));
+            inventory.Add(new EquipmentItem(EquipmentCatalog.Find("slime")));
+            inventory.Place(staff, 0, 0);
+            inventory.Place(water, 1, 0);
+            var permanent = new PermanentProgression(game.Upgrades);
+            permanent.TryBuy(UpgradeStat.Attack, 10000, out _);
+            SkillProgressDto skills = new SkillProgression(game.LevelUp, true).Capture(game.LevelUp, 100);
+            skills.Level = 3;
+            skills.RequiredExperience = game.LevelUp.NextCost(game.LevelUp.NextCost(game.LevelUp.FirstExperienceCost));
+            skills.SkillChoices = 2;
+            skills.SpentGold = 60;
+            skills.Skills[0].DamageLevel = 2;
+            return new PlayerSaveDto
+            {
+                ContentVersion = game.ContentVersion, Gold = 123, Experience = 400, Health = 37,
+                Stage = 2, StageKills = 4, TotalKills = 31, WaterAutomatic = true, FireAutomatic = true,
+                WaterCooldown = .5f, FireCooldown = 1.5f, Columns = 3, Rows = 3,
+                Equipment = inventory.Capture(), Upgrades = permanent.Capture(), Skills = skills
+            };
+        }
+
+        private static PlayerSaveDto CreateChoice(LevelUpRules rules)
+        {
+            PlayerSaveDto data = CreateFixture();
+            var skills = new SkillProgression(rules, true);
+            Require(skills.Begin(10000, rules, 100, out _), "카드 선택 시작 실패");
+            Require(skills.Select(1, rules, 101), "선택 미리보기 실패");
+            data.Skills = skills.Capture(rules, 101);
+            return data;
+        }
+
+        private static void AssertChoice(string root, string name, int version, LevelUpRules rules,
+            Func<PlayerSaveDto, bool> apply, MallowPrototype world)
+        {
+            PlayerSaveDto data = CreateChoice(rules);
+            data.SchemaVersion = version;
+            PlayerSaveStore store = Write(root, name, data);
+            Require(store.TryLoad(apply, out _) && world.CardSelectionOpen && world.Skills.Selected == 1
+                && world.Skills.RerollsRemaining == data.Skills.Selection.Rerolls, "선택 상태/도구 복원 실패");
+            for (int slot = 0; slot < data.Skills.Selection.Skills.Length; slot++)
+            {
+                SkillCard card = world.Skills.Cards[slot];
+                Require(card.IsGold == data.Skills.Selection.Gold[slot]
+                    && (card.IsGold || card.Skill == data.Skills.Selection.Skills[slot]), "저장된 카드 후보/순서 불일치");
+            }
+            Require(Mathf.Abs(world.Skills.SelectionDeadline - Time.unscaledTime
+                - data.Skills.Selection.SelectionRemaining) < .01f, "남은 선택 시간 불일치");
+        }
+
+        private static PlayerSaveStore Write(string root, string name, PlayerSaveDto data)
+        {
+            var store = new PlayerSaveStore(Path.Combine(root, name));
+            Directory.CreateDirectory(Path.GetDirectoryName(store.Path));
+            WriteEnvelope(store.Path, data);
+            return store;
+        }
+
+        private static void AssertRejected(string root, string name, PlayerSaveDto data,
+            Func<PlayerSaveDto, bool> apply)
+        {
+            PlayerSaveStore store = Write(root, name, data);
+            string original = File.ReadAllText(store.Path);
+            Require(!store.TryLoad(apply, out _) && store.WritesBlocked, "잘못된 저장을 허용함");
+            Require(!store.Save(CreateFixture()) && original == File.ReadAllText(store.Path),
+                "복원 실패 후 원본을 덮어씀");
+            Require(Directory.GetFiles(Path.GetDirectoryName(store.Path), "*.invalid-*").Length == 1,
+                "실패 후보의 진단 사본이 없음");
+        }
+
+        private static void WriteEnvelope(string path, PlayerSaveDto data)
+        {
+            string payload = JsonUtility.ToJson(data);
+            if (data.SchemaVersion == 1)
+            {
+                payload = payload.Replace("\"Choosing\":false,", "").Replace("\"Choosing\":true,", "");
+            }
+            string hash;
+            using (SHA256 algorithm = SHA256.Create())
+            {
+                hash = BitConverter.ToString(algorithm.ComputeHash(Encoding.UTF8.GetBytes(payload)))
+                    .Replace("-", "").ToLowerInvariant();
+            }
+            File.WriteAllText(path, JsonUtility.ToJson(new Envelope { Payload = payload, Hash = hash }),
+                new UTF8Encoding(false));
+        }
+
+        private static void Check(Report report, string name, Action test)
+        {
+            try
+            {
+                test();
+                report.Passed.Add(name);
+            }
+            catch (Exception exception)
+            {
+                report.Failed.Add(name + ": " + exception);
+            }
+        }
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition)
+            {
+                throw new InvalidOperationException(message);
+            }
+        }
+    }
+}
+#endif

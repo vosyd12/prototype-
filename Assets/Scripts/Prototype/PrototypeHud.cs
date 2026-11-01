@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -10,31 +11,49 @@ namespace MallowSpellpack
         MallowPrototype world;
         Canvas canvas;
         Font font;
-        Text status, progress, stageStatus, message, inventoryStats, boltText, areaText;
-        Image hpFill, stageFill;
-        Button boltButton, areaButton, inventoryButton;
-        GameObject inventoryPanel;
-        readonly System.Collections.Generic.List<Text> itemLabels = new System.Collections.Generic.List<Text>();
-        readonly System.Collections.Generic.List<Text> equipLabels = new System.Collections.Generic.List<Text>();
-        readonly Button[] bagCells = new Button[9], itemButtons = new Button[3];
-        readonly Text[] cellLabels = new Text[9];
-        Text selectionText, pageText, drawText;
-        Button drawButton, removeButton, previousPage, nextPage;
-        int selectedItem, inventoryPage, inventoryVersion = -1, displayedSelection = -1, displayedPage = -1;
-        int displayedGold = -1;
         RectTransform viewport;
+        Text nickname, status, progress, stageStatus, message;
+        Image hpFill, stageFill;
+        readonly Button[] skillButtons = new Button[3];
+        readonly Text[] skillLabels = new Text[3];
+        readonly RectTransform[] gutters = new RectTransform[4];
+        Button inventoryButton, skillsMenuButton;
+        GameObject shade, inventoryPanel, skillsPanel, resetPanel, activeMenu, permanentPanel;
+        private Text permanentWallet;
+        private readonly Text[] permanentDescriptions = new Text[3];
+        private readonly Text[] permanentLabels = new Text[3];
+        private readonly Button[] permanentButtons = new Button[3];
+        private Button permanentMenuButton;
+        Text inventoryStats, inventoryDetails, pageText, drawText, skillWallet, resetSummary;
+        Button previousPage, nextPage, drawButton, removeButton, resetConfirm;
+        RectTransform boardViewport, boardContent, storageArea;
+        ScrollRect boardScroll;
+        readonly List<Image> cells = new List<Image>();
+        readonly List<GameObject> ownedRows = new List<GameObject>();
+        readonly Dictionary<int, Image> boardTiles = new Dictionary<int, Image>();
+        readonly List<EquipmentItem> stored = new List<EquipmentItem>();
+        readonly Text[] skillDescriptions = new Text[3], powerLabels = new Text[3], sizeLabels = new Text[3];
+        readonly Button[] powerButtons = new Button[3], sizeButtons = new Button[3];
+        int selectedItem, inventoryPage, shownVersion = -1, shownPage = -1, draggedId;
+        Vector2Int grabCell;
+        RectTransform dragGhost;
+        Image dragImage;
+        float cellSize;
+        bool dragging;
+        const int OwnedPerPage = 2;
         public bool InventoryOpen => inventoryPanel != null && inventoryPanel.activeSelf;
-        static readonly Color Ink = new Color(.12f, .2f, .35f);
-        static readonly Color Blue = new Color(.16f, .35f, .68f);
+        public bool AnyMenuOpen => activeMenu != null && activeMenu.activeSelf;
 
         public void Initialize(MallowPrototype owner)
         {
             world = owner;
             font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Arial" }, 20);
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (font == null)
+                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go = new GameObject("PrototypeHUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             go.transform.SetParent(transform, false);
-            canvas = go.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
             go.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             if (EventSystem.current == null)
@@ -42,234 +61,567 @@ namespace MallowSpellpack
                 var events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 events.transform.SetParent(transform, false);
             }
+            for (int i = 0; i < 4; i++)
+            {
+                gutters[i] = Rect("Margin_" + i, canvas.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                var image = gutters[i].gameObject.AddComponent<Image>();
+                image.color = new Color(.84f, .89f, .92f);
+                image.raycastTarget = false;
+            }
             viewport = Rect("PortraitHUD", canvas.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            BuildMain(); BuildInventory(); Resize(); Refresh();
+            BuildMain();
+            var shadeRect = Rect("MenuShade", viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            shade = shadeRect.gameObject;
+            shade.AddComponent<Image>().color = new Color(.04f, .09f, .16f, .65f);
+            shade.SetActive(false);
+            BuildInventory();
+            BuildSkills();
+            BuildReset();
+            BuildPermanent();
+            Resize();
+            Refresh();
         }
         RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max, Vector2 position, Vector2 size)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false); rect.anchorMin = min; rect.anchorMax = max;
-            rect.anchoredPosition = position; rect.sizeDelta = size; return rect;
+            rect.SetParent(parent, false);
+            rect.anchorMin = min;
+            rect.anchorMax = max;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            return rect;
         }
         Image Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color color, bool blocks = false)
         {
             var rect = Rect(name, parent, anchor, anchor, position, size);
-            var image = rect.gameObject.AddComponent<Image>(); image.color = color; image.raycastTarget = blocks;
-            var outline = rect.gameObject.AddComponent<Outline>(); outline.effectColor = Blue; outline.effectDistance = new Vector2(2, -2);
+            var image = rect.gameObject.AddComponent<Image>();
+            PrototypeUi.SurfaceStyle(image, color);
+            image.raycastTarget = blocks;
             return image;
         }
-        Text Label(string name, Transform parent, string value, Vector2 anchor, Vector2 position, Vector2 size, int fontSize = 20, TextAnchor alignment = TextAnchor.MiddleCenter)
+        Text Label(string name, Transform parent, string value, Vector2 anchor, Vector2 position, Vector2 size, int fontSize = 18, TextAnchor alignment = TextAnchor.MiddleCenter)
         {
             var rect = Rect(name, parent, anchor, anchor, position, size);
-            var text = rect.gameObject.AddComponent<Text>(); text.font = font; text.text = value;
-            text.fontSize = fontSize; text.color = Ink; text.alignment = alignment; text.raycastTarget = false;
+            var text = rect.gameObject.AddComponent<Text>();
+            text.font = font;
+            text.text = value;
+            text.fontSize = fontSize;
+            PrototypeUi.TextStyle(text);
+            text.alignment = alignment;
+            text.raycastTarget = false;
             return text;
         }
         Button Button(string name, Transform parent, string value, Vector2 anchor, Vector2 position, Vector2 size, UnityEngine.Events.UnityAction action, out Text label)
         {
             var image = Panel(name, parent, anchor, position, size, Color.white, true);
-            var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
-            var colors = button.colors; colors.highlightedColor = new Color(.8f, .9f, 1); colors.disabledColor = new Color(.65f, .7f, .75f); button.colors = colors;
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            PrototypeUi.ButtonStyle(button);
             button.onClick.AddListener(action);
-            label = Label("Label", image.transform, value, Vector2.one * .5f, Vector2.zero, size - new Vector2(8, 4), 19);
+            label = Label("Label", image.transform, value, Vector2.one * .5f, Vector2.zero, size - new Vector2(16, 10));
             return button;
+        }
+        void Icon(Transform parent, string id, Vector2 position, Vector2 size)
+        {
+            var rect = Rect("Icon_" + id, parent, Vector2.one * .5f, Vector2.one * .5f, position, size);
+            var image = rect.gameObject.AddComponent<Image>();
+            image.sprite = PrototypeIcons.Get(id);
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            PrototypeUi.IconStyle(image);
+        }
+        void Band(Vector2 center, Vector2 size)
+        {
+            var rect = Rect("Shell", viewport, Vector2.zero, Vector2.zero, center, size);
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = PrototypeUi.Surface;
+            image.raycastTarget = false;
         }
         void BuildMain()
         {
+            Band(new Vector2(270, 872), new Vector2(540, 176));
+            Band(new Vector2(270, 96), new Vector2(540, 192));
+            Band(new Vector2(6, 488), new Vector2(12, 592));
+            Band(new Vector2(492, 488), new Vector2(96, 592));
             Vector2 top = new Vector2(.5f, 1), bottom = new Vector2(.5f, 0);
-            var header = Panel("Status", viewport, top, new Vector2(0, -75), new Vector2(504, 126), new Color(1, 1, 1, .96f));
-            Label("Title", header.transform, "말랑 스펠팩", new Vector2(.5f, 1), new Vector2(0, -22), new Vector2(470, 32), 26);
-            status = Label("Stats", header.transform, "", new Vector2(.5f, .5f), new Vector2(0, 7), new Vector2(470, 30), 19);
-            var hpTrack = Panel("HPTrack", header.transform, new Vector2(.5f, .5f), new Vector2(0, -19), new Vector2(464, 13), new Color(.8f, .85f, .9f));
-            hpFill = Panel("HP", hpTrack.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(464, 13), new Color(.3f, .72f, .55f));
+            var header = Panel("Status", viewport, top, new Vector2(0, -82), new Vector2(508, 148), Color.white);
+            nickname = Label("Nickname", header.transform, "", Vector2.one * .5f, new Vector2(0, 50), new Vector2(468, 30), 24, TextAnchor.MiddleLeft);
+            status = Label("Stats", header.transform, "", Vector2.one * .5f, new Vector2(0, 16), new Vector2(468, 26), 18, TextAnchor.MiddleLeft);
+            var hpTrack = Panel("HPTrack", header.transform, Vector2.one * .5f, new Vector2(0, -4), new Vector2(468, 9), PrototypeUi.Line);
+            hpFill = Panel("HP", hpTrack.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(468, 9), new Color(.16f, .61f, .44f));
             hpFill.rectTransform.pivot = new Vector2(0, .5f);
-            progress = Label("Resources", header.transform, "", new Vector2(.5f, 0), new Vector2(0, 14), new Vector2(480, 25), 17);
-            var stagePanel = Panel("Stage", viewport, top, new Vector2(0, -188), new Vector2(504, 78), new Color(1, 1, 1, .96f));
-            stageStatus = Label("StageStatus", stagePanel.transform, "", Vector2.one * .5f, new Vector2(0, 10), new Vector2(480, 46), 17);
-            var stageTrack = Panel("StageTrack", stagePanel.transform, Vector2.one * .5f, new Vector2(0, -25), new Vector2(464, 10), new Color(.8f, .85f, .9f));
-            stageFill = Panel("StageProgress", stageTrack.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(464, 10), Blue);
+            progress = Label("Resources", header.transform, "", Vector2.one * .5f, new Vector2(0, -26), new Vector2(468, 26), 17, TextAnchor.MiddleLeft);
+            stageStatus = Label("Stage", header.transform, "", Vector2.one * .5f, new Vector2(0, -50), new Vector2(468, 24), 17, TextAnchor.MiddleLeft);
+            var track = Panel("StageTrack", header.transform, Vector2.one * .5f, new Vector2(0, -66), new Vector2(468, 6), PrototypeUi.Line);
+            stageFill = Panel("StageProgress", track.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(468, 6), PrototypeUi.Blue);
             stageFill.rectTransform.pivot = new Vector2(0, .5f);
-            message = Label("Message", viewport, "", top, new Vector2(0, -262), new Vector2(490, 60), 18);
-            boltButton = Button("ForwardSkill", viewport, "", bottom, new Vector2(-128, 108), new Vector2(242, 74),
-                () => world.BeginBoltTargeting(), out boltText);
-            areaButton = Button("AreaSkill", viewport, "", bottom, new Vector2(128, 108), new Vector2(242, 74),
-                () => world.BeginAreaTargeting(), out areaText);
-            inventoryButton = Button("Inventory", viewport, "장비 인벤토리", bottom, new Vector2(0, 40), new Vector2(498, 46), ToggleInventory, out _);
-            Label("Hint", viewport, "스킬 좌클릭: 조준 · 우클릭: 자동 켜기/끄기", bottom, new Vector2(0, 166), new Vector2(500, 30), 16);
+            inventoryButton = Button("Inventory", viewport, "", bottom, new Vector2(222, 742), new Vector2(72, 76), ToggleInventory, out Text bag);
+            Icon(inventoryButton.transform, "bag", new Vector2(0, 12), new Vector2(40, 40));
+            bag.rectTransform.anchoredPosition = new Vector2(0, -24);
+            bag.rectTransform.sizeDelta = new Vector2(72, 24);
+            bag.text = "배낭";
+            bag.fontSize = 16;
+            skillsMenuButton = Button("SkillsMenu", viewport, "", bottom, new Vector2(222, 650), new Vector2(72, 76), OpenSkills, out Text skillMenu);
+            Icon(skillsMenuButton.transform, "water", new Vector2(0, 12), new Vector2(36, 36));
+            skillMenu.rectTransform.anchoredPosition = new Vector2(0, -24);
+            skillMenu.rectTransform.sizeDelta = new Vector2(72, 24);
+            skillMenu.text = "스킬 강화";
+            skillMenu.fontSize = 14;
+            permanentMenuButton = Button("CharacterUpgrades", viewport, "캐릭터\n강화", bottom,
+                new Vector2(222, 374), new Vector2(72, 76), OpenPermanent, out Text characterMenu);
+            characterMenu.fontSize = 16;
+            for (int i = 0; i < 3; i++)
+            {
+                int slot = i;
+                skillButtons[i] = Button(i == 0 ? "ForwardSkill" : i == 1 ? "AreaSkill" : "EarthSkill", viewport, "", bottom, new Vector2((i - 1) * 164, 84), new Vector2(152, 112),
+                    () => { if (slot == 0) world.BeginBoltTargeting(); else if (slot == 1) world.BeginAreaTargeting(); else world.CastEarthquake(); }, out skillLabels[i]);
+                skillLabels[i].fontSize = 18;
+                skillButtons[i].GetComponent<Image>().color = i == 0 ? new Color(.87f, .95f, 1) : i == 1 ? new Color(1, .92f, .86f) : new Color(.94f, .91f, .84f);
+            }
+            message = Label("Message", viewport, "", bottom, new Vector2(0, 168), new Vector2(508, 32), 15);
+        }
+        GameObject Menu(string name, string title, float height)
+        {
+            var panel = Panel(name, viewport, Vector2.one * .5f, Vector2.zero, new Vector2(508, height), PrototypeUi.Surface, true);
+            Label("Title", panel.transform, "<b>" + title + "</b>", new Vector2(.5f, 1), new Vector2(-34, -38), new Vector2(380, 44), 26, TextAnchor.MiddleLeft);
+            Button("Close", panel.transform, "닫기", new Vector2(1, 1), new Vector2(-43, -38), new Vector2(64, 56), CloseInventory, out _);
+            panel.gameObject.SetActive(false);
+            return panel.gameObject;
         }
         void BuildInventory()
         {
-            var panel = Panel("InventoryPanel", viewport, Vector2.one * .5f, Vector2.zero, new Vector2(504, 820), new Color(.97f, .98f, 1), true);
-            inventoryPanel = panel.gameObject;
-            Label("Title", panel.transform, "배낭 빌드 · 3×3", new Vector2(.5f, 1), new Vector2(0, -32), new Vector2(470, 45), 27);
-            inventoryStats = Label("Stats", panel.transform, "", new Vector2(.5f, 1), new Vector2(0, -92), new Vector2(460, 70), 18);
-            for (int i = 0; i < bagCells.Length; i++)
-            {
-                int cell = i;
-                bagCells[i] = Button("Cell_" + i, panel.transform, "", new Vector2(.5f, 1),
-                    new Vector2((i % 3 - 1) * 106, -168 - i / 3 * 68), new Vector2(100, 62),
-                    () => ClickCell(cell % 3, cell / 3), out cellLabels[i]);
-                cellLabels[i].fontSize = 15;
-            }
-            selectionText = Label("Selection", panel.transform, "", new Vector2(.5f, 1), new Vector2(0, -372), new Vector2(470, 58), 17);
-            removeButton = Button("Remove", panel.transform, "선택 오브젝트 제거", new Vector2(.5f, 1), new Vector2(-117, -420), new Vector2(220, 42),
+            inventoryPanel = Menu("InventoryPanel", "배낭", 908);
+            Transform root = inventoryPanel.transform;
+            inventoryStats = Label("InventoryStats", root, "", new Vector2(.5f, 1), new Vector2(0, -86), new Vector2(468, 44), 18);
+            boardViewport = Rect("BoardViewport", root, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -274), new Vector2(432, 320));
+            PrototypeUi.SurfaceStyle(boardViewport.gameObject.AddComponent<Image>(), new Color(.86f, .90f, .94f));
+            boardViewport.gameObject.AddComponent<RectMask2D>();
+            boardContent = Rect("Board", boardViewport, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.zero);
+            boardContent.pivot = new Vector2(0, 1);
+            boardScroll = boardViewport.gameObject.AddComponent<ScrollRect>();
+            boardScroll.viewport = boardViewport;
+            boardScroll.content = boardContent;
+            boardScroll.movementType = ScrollRect.MovementType.Clamped;
+            boardScroll.scrollSensitivity = 28;
+            inventoryDetails = Label("Details", root, "", new Vector2(.5f, 1), new Vector2(0, -468), new Vector2(468, 54), 17);
+            removeButton = Button("Remove", root, "보관함으로 빼기", new Vector2(.5f, 1), new Vector2(-120, -535), new Vector2(228, 56),
                 () => { world.RemoveEquipment(selectedItem); Refresh(); }, out _);
-            Button("Deselect", panel.transform, "선택 취소", new Vector2(.5f, 1), new Vector2(117, -420), new Vector2(220, 42),
+            Button("Deselect", root, "선택 해제", new Vector2(.5f, 1), new Vector2(120, -535), new Vector2(228, 56),
                 () => { selectedItem = 0; Refresh(); }, out _);
-            for (int i = 0; i < itemButtons.Length; i++)
+            var storage = Panel("Storage", root, new Vector2(.5f, 1), new Vector2(0, -659), new Vector2(472, 168), new Color(.88f, .93f, .97f));
+            storageArea = storage.rectTransform;
+            Label("StorageTitle", root, "<b>보관함</b> · 그림을 배낭으로 끌어 넣으세요", new Vector2(.5f, 1), new Vector2(0, -584), new Vector2(450, 22), 15);
+            previousPage = Button("Previous", root, "이전", new Vector2(.5f, 1), new Vector2(-176, -784), new Vector2(112, 50), () => { inventoryPage--; shownPage = -1; Refresh(); }, out _);
+            nextPage = Button("Next", root, "다음", new Vector2(.5f, 1), new Vector2(176, -784), new Vector2(112, 50), () => { inventoryPage++; shownPage = -1; Refresh(); }, out _);
+            pageText = Label("Page", root, "", new Vector2(.5f, 1), new Vector2(0, -784), new Vector2(224, 40));
+            drawButton = Button("Draw", root, "", new Vector2(.5f, 1), new Vector2(0, -855), new Vector2(472, 64),
+                () => { if (world.DrawEquipment()) { selectedItem = world.Inventory.Items[world.Inventory.Items.Count - 1].Id; inventoryPage = int.MaxValue; } Refresh(); }, out drawText);
+        }
+        void BuildSkills()
+        {
+            skillsPanel = Menu("SkillsPanel", "스킬 세부 강화", 800);
+            skillWallet = Label("Wallet", skillsPanel.transform, "", new Vector2(.5f, 1), new Vector2(0, -87), new Vector2(468, 44));
+            for (int i = 0; i < 3; i++)
             {
-                int slot = i;
-                var row = Panel("ItemSlot_" + i, panel.transform, new Vector2(.5f, 1), new Vector2(0, -478 - i * 66), new Vector2(466, 60), Color.white);
-                itemLabels.Add(Label("Item", row.transform, "", Vector2.one * .5f, new Vector2(-48, 0), new Vector2(340, 58), 15, TextAnchor.MiddleLeft));
-                itemButtons[i] = Button("Select", row.transform, "", Vector2.one * .5f, new Vector2(171, 0), new Vector2(100, 42),
-                    () => SelectSlot(slot), out Text equip);
-                equipLabels.Add(equip);
+                int index = i;
+                var row = Panel("SkillUpgrade_" + i, skillsPanel.transform, new Vector2(.5f, 1), new Vector2(0, -198 - i * 180), new Vector2(472, 164), Color.white);
+                skillDescriptions[i] = Label("Description", row.transform, "", Vector2.one * .5f, new Vector2(0, 40), new Vector2(442, 68), 18);
+                powerButtons[i] = Button("Damage", row.transform, "", Vector2.one * .5f, new Vector2(-114, -38), new Vector2(216, 60),
+                    () => world.EnhanceSkill((SkillId)index, false), out powerLabels[i]);
+                sizeButtons[i] = Button("Size", row.transform, "", Vector2.one * .5f, new Vector2(114, -38), new Vector2(216, 60),
+                    () => world.EnhanceSkill((SkillId)index, true), out sizeLabels[i]);
+                powerButtons[i].GetComponent<Image>().color = new Color(.87f, .94f, 1f);
+                sizeButtons[i].GetComponent<Image>().color = new Color(.96f, .92f, .84f);
             }
-            previousPage = Button("Previous", panel.transform, "이전", new Vector2(.5f, 1), new Vector2(-170, -662), new Vector2(110, 40),
-                () => { inventoryPage--; Refresh(); }, out _);
-            pageText = Label("Page", panel.transform, "", new Vector2(.5f, 1), new Vector2(0, -662), new Vector2(220, 38), 17);
-            nextPage = Button("Next", panel.transform, "다음", new Vector2(.5f, 1), new Vector2(170, -662), new Vector2(110, 40),
-                () => { inventoryPage++; Refresh(); }, out _);
-            drawButton = Button("Draw", panel.transform, "장비 뽑기 · 30골드", new Vector2(.5f, 1), new Vector2(0, -710), new Vector2(460, 44),
-                () =>
-                {
-                    if (world.DrawEquipment())
-                    {
-                        inventoryPage = (world.Inventory.Items.Count - 1) / itemButtons.Length;
-                        selectedItem = world.Inventory.Items[world.Inventory.Items.Count - 1].Id;
-                    }
-                    Refresh();
-                }, out drawText);
-            Button("Close", panel.transform, "전투로 돌아가기", new Vector2(.5f, 0), new Vector2(0, 39), new Vector2(460, 49), ToggleInventory, out _);
-            inventoryPanel.SetActive(false);
+            Button("Reset", skillsPanel.transform, "투자 초기화·골드 전액 반환", new Vector2(.5f, 0), new Vector2(0, 59), new Vector2(472, 64), OpenReset, out _);
         }
-        void SelectSlot(int slot)
+        void BuildReset()
         {
-            int index = inventoryPage * itemButtons.Length + slot;
-            if (index >= world.Inventory.Items.Count) return;
-            int id = world.Inventory.Items[index].Id;
-            selectedItem = selectedItem == id ? 0 : id; Refresh();
+            resetPanel = Menu("ResetPanel", "스킬 재분배", 440);
+            resetSummary = Label("Summary", resetPanel.transform, "", Vector2.one * .5f, new Vector2(0, 20), new Vector2(460, 190), 20);
+            Button("Cancel", resetPanel.transform, "돌아가기", new Vector2(.5f, 0), new Vector2(-119, 58), new Vector2(228, 64), CloseInventory, out _);
+            resetConfirm = Button("Apply", resetPanel.transform, "초기화·재분배", new Vector2(.5f, 0), new Vector2(119, 58), new Vector2(228, 64),
+                () => { CloseInventory(); world.BeginSkillRedistribution(); }, out _);
         }
-        void ClickCell(int x, int y)
+
+        private void BuildPermanent()
         {
-            if (world.CombatPaused) return;
-            if (selectedItem == 0) selectedItem = world.Inventory.AtCell(x, y);
-            else world.PlaceEquipment(selectedItem, x, y);
+            permanentPanel = Menu("PermanentUpgrades", "캐릭터 영구 강화", 800);
+            permanentWallet = Label("Wallet", permanentPanel.transform, "", new Vector2(.5f, 1),
+                new Vector2(0, -88), new Vector2(468, 44), 19);
+            for (int index = 0; index < permanentButtons.Length; index++)
+            {
+                UpgradeStat stat = (UpgradeStat)index;
+                Image row = Panel("Upgrade_" + stat, permanentPanel.transform, new Vector2(.5f, 1),
+                    new Vector2(0, -202 - index * 180), new Vector2(472, 166), Color.white);
+                permanentDescriptions[index] = Label("Description", row.transform, "", Vector2.one * .5f,
+                    new Vector2(0, 34), new Vector2(440, 76), 19);
+                permanentButtons[index] = Button("Purchase", row.transform, "", Vector2.one * .5f,
+                    new Vector2(0, -43), new Vector2(440, 58), () => world.BuyPermanentUpgrade(stat), out permanentLabels[index]);
+            }
+
+            Label("Persistence", permanentPanel.transform, "사망·스테이지 이동·스킬 재분배 후에도 유지\n변경 내용은 자동 저장됩니다",
+                new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(468, 58), 17);
+        }
+
+        private void OpenPermanent() => OpenMenu(permanentPanel);
+
+        private void RefreshPermanent()
+        {
+            permanentWallet.text = $"보유 {world.Gold:N0}골드";
+            for (int index = 0; index < permanentButtons.Length; index++)
+            {
+                UpgradeStat stat = (UpgradeStat)index;
+                UpgradeDefinitionDto definition = world.Permanent.Definition(stat);
+                int level = world.Permanent.Level(stat);
+                int value = stat == UpgradeStat.Attack ? world.Player.Attack
+                    : stat == UpgradeStat.MaxHealth ? world.Player.MaxHealth : world.Player.Defense;
+                long next = System.Math.Min(int.MaxValue, (long)value + definition.Increase);
+                long cost = world.Permanent.Cost(stat);
+                bool capped = (definition.MaximumLevel > 0 && level >= definition.MaximumLevel)
+                    || level == int.MaxValue || value == int.MaxValue;
+                permanentDescriptions[index].text = $"<b>{definition.Name} Lv.{level:N0}</b>\n"
+                    + (capped ? $"현재 {value:N0} · 최대 강화" : $"{value:N0} → {next:N0} <color=#176A48>(+{next - value:N0})</color>");
+                permanentButtons[index].interactable = !world.CombatPaused && !capped && world.Permanent.CanBuy(stat, world.Gold);
+                permanentLabels[index].text = capped ? "최대 강화" : world.Gold >= cost
+                    ? $"{cost:N0}골드로 강화" : $"{cost:N0}골드 필요 · {cost - world.Gold:N0} 부족";
+            }
+        }
+        void OpenMenu(GameObject menu)
+        {
+            if (world.CombatPaused)
+                return;
+            CancelDrag();
+            world.CancelTargeting();
+            if (activeMenu != null)
+                activeMenu.SetActive(false);
+            activeMenu = menu;
+            menu.SetActive(true);
+            shade.SetActive(true);
             Refresh();
         }
         public void ToggleInventory()
         {
-            if (world.CombatPaused) return;
-            world.CancelTargeting(); inventoryPanel.SetActive(!InventoryOpen); Refresh();
+            if (world.CombatPaused)
+                return;
+            if (InventoryOpen)
+                CloseInventory();
+            else
+                OpenMenu(inventoryPanel);
         }
+        public void OpenSkills() => OpenMenu(skillsPanel);
+        public void OpenReset() => OpenMenu(resetPanel);
         public void CloseInventory()
         {
-            inventoryPanel.SetActive(false); Refresh();
+            CancelDrag();
+            if (activeMenu != null)
+                activeMenu.SetActive(false);
+            activeMenu = null;
+            shade.SetActive(false);
         }
-        public bool TryToggleAutomaticSkill(Vector2 screenPoint)
+        public bool TryToggleAutomaticSkill(Vector2 point)
         {
-            if (world.CombatPaused || InventoryOpen) return false;
-            if (RectTransformUtility.RectangleContainsScreenPoint(boltButton.GetComponent<RectTransform>(), screenPoint))
-                world.ToggleAutomaticSkill(true);
-            else if (RectTransformUtility.RectangleContainsScreenPoint(areaButton.GetComponent<RectTransform>(), screenPoint))
-                world.ToggleAutomaticSkill(false);
-            else return false;
-            Refresh(); return true;
+            if (world.CombatPaused || AnyMenuOpen)
+                return false;
+            for (int i = 0; i < 3; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(skillButtons[i].GetComponent<RectTransform>(), point))
+                {
+                    if (i < 2)
+                        world.ToggleAutomaticSkill(i == 0);
+                    else
+                        world.ToggleEarthAutomatic();
+                    return true;
+                }
+            return false;
         }
-        void Update() { if (world != null) { Resize(); Refresh(); } }
+        void Update()
+        {
+            if (world != null)
+            {
+                Resize();
+                Refresh();
+            }
+        }
         void Resize()
         {
-            canvas.scaleFactor = Mathf.Max(.1f, Mathf.Min(Screen.width / 540f, Screen.height / 960f));
-            viewport.anchorMin = world.BattleCamera.rect.min; viewport.anchorMax = world.BattleCamera.rect.max;
-            viewport.offsetMin = Vector2.zero; viewport.offsetMax = Vector2.zero;
+            PrototypeUi.FitPortrait(canvas, viewport, world.BattleCamera);
+            Vector2 min = viewport.anchorMin, max = viewport.anchorMax;
+            gutters[0].anchorMin = Vector2.zero;
+            gutters[0].anchorMax = new Vector2(min.x, 1);
+            gutters[1].anchorMin = new Vector2(max.x, 0);
+            gutters[1].anchorMax = Vector2.one;
+            gutters[2].anchorMin = new Vector2(min.x, 0);
+            gutters[2].anchorMax = new Vector2(max.x, min.y);
+            gutters[3].anchorMin = new Vector2(min.x, max.y);
+            gutters[3].anchorMax = new Vector2(max.x, 1);
         }
         void Refresh()
         {
-            PlayerAgent player = world.Player;
-            status.text = $"HP {player.Health}/{player.MaxHealth}     공격 {player.Attack}     방어 {player.Defense}";
-            hpFill.rectTransform.sizeDelta = new Vector2(464f * player.Health / player.MaxHealth, 13);
-            progress.text = $"처치 {world.Kills}    경험치 {world.Experience}    골드 {world.Gold}    회복 {player.Revivals}";
-            RefreshStage();
-            message.text = world.Message;
-            boltButton.interactable = !world.CombatPaused && !InventoryOpen && world.BoltRemaining <= 0;
-            areaButton.interactable = !world.CombatPaused && !InventoryOpen && world.AreaRemaining <= 0;
-            inventoryButton.interactable = !world.CombatPaused;
-            boltText.text = world.BoltTargeting ? "빨간 실선 조준 중\n다시 눌러 취소"
-                : world.BoltRemaining > 0 ? $"물방울  {world.BoltRemaining:0.0}초" : "물방울 [1]\n방향 조준 후 발사";
-            areaText.text = world.AreaTargeting ? "위치 선택 중\n다시 눌러 취소" : world.AreaRemaining > 0 ? $"불꽃 장판  {world.AreaRemaining:0.0}초" : "불꽃 장판 [2]\n지역 지정";
-            boltText.text = (world.BoltAutomatic ? "[자동] " : "[수동] ") + boltText.text;
-            areaText.text = (world.AreaAutomatic ? "[자동] " : "[수동] ") + areaText.text;
-            if (!InventoryOpen) return;
-            RefreshInventory();
+            var player = world.Player;
+            var skills = world.Skills;
+            nickname.text = "<b>" + world.PlayerNickname + "</b>";
+            status.text = $"<b>HP {player.Health} / {player.MaxHealth}</b>    공격 {player.Attack} · 방어 {player.Defense}";
+            hpFill.rectTransform.sizeDelta = new Vector2(468f * player.Health / player.MaxHealth, 9);
+            progress.text = $"<b>Lv. {skills.Level}</b>   경험치 {world.Experience:N0} / {skills.RequiredExperience:N0}   골드 {world.Gold:N0}";
+            bool boss = world.Phase == BattlePhase.BossIntro || world.Phase == BattlePhase.BossBattle;
+            stageStatus.text = boss ? $"스테이지 {world.Stage} · 보스 {(world.Phase == BattlePhase.BossIntro ? "등장" : "전투")}   HP {(world.Boss != null ? world.Boss.Health : 0)} / {(world.Boss != null ? world.Boss.MaxHealth : 0)}"
+                : $"스테이지 {world.Stage}    보스 도전 {world.ProgressKills} / {world.KillGoal}";
+            float ratio = boss ? (world.Boss != null ? (float)world.Boss.Health / world.Boss.MaxHealth : 0) : (float)world.ProgressKills / world.KillGoal;
+            stageFill.rectTransform.sizeDelta = new Vector2(468 * Mathf.Clamp01(ratio), 6);
+            stageFill.color = boss ? new Color(.82f, .27f, .21f) : PrototypeUi.Blue;
+            message.text = AnyMenuOpen || world.CardSelectionOpen ? "" : world.Message != null && world.Message.StartsWith("스킬 좌클릭:") ? "스킬 클릭: 수동 조준 · 우클릭: 자동 전환" : world.Message;
+            bool usable = !world.CombatPaused && !AnyMenuOpen;
+            inventoryButton.interactable = skillsMenuButton.interactable = permanentMenuButton.interactable = usable;
+            for (int i = 0; i < 3; i++)
+            {
+                SkillId id = (SkillId)i;
+                int rank = skills.Rank(id);
+                float remaining = i == 0 ? world.BoltRemaining : i == 1 ? world.AreaRemaining : world.EarthRemaining;
+                bool automatic = i == 0 ? world.BoltAutomatic : i == 1 ? world.AreaAutomatic : world.EarthAutomatic;
+                bool targeting = i == 0 ? world.BoltTargeting : i == 1 && world.AreaTargeting;
+                skillButtons[i].interactable = usable && rank > 0 && remaining <= 0;
+                skillLabels[i].text = $"<b>{skills.Definitions[id].Name}</b>" + (rank == 0 ? "\n카드로 획득" : $" Lv.{rank}\n"
+                    + (targeting ? "조준 중 · 취소 가능" : (automatic ? "자동" : "수동") + (remaining > 0 ? $" · {remaining:0.0}초" : " · 사용 가능")) + $"\n[{i + 1}] " + (i == 0 ? "방향 조준" : i == 1 ? "지역 지정" : "전방 시전"));
+            }
+            if (InventoryOpen)
+                RefreshInventory();
+            if (activeMenu == skillsPanel)
+                RefreshSkills();
+            if (activeMenu == permanentPanel)
+                RefreshPermanent();
+            if (activeMenu == resetPanel)
+            {
+                resetSummary.text = $"캐릭터 Lv.{skills.Level} 유지\n스킬 카드 투자 {skills.SkillChoices}회 재선택\n강화 골드 {skills.SpentEnhancementGold:N0} 전액 반환\n\n소비한 경험치는 반환하지 않습니다";
+                resetConfirm.interactable = !world.CombatPaused && skills.CanRedistribute;
+            }
+        }
+        void RefreshSkills()
+        {
+            var skills = world.Skills;
+            skillWallet.text = $"보유 {world.Gold:N0}골드 · 재분배 시 투자 골드 전액 반환";
+            for (int i = 0; i < 3; i++)
+            {
+                SkillId id = (SkillId)i;
+                int rank = skills.Rank(id), power = skills.Enhancement(id, false), size = skills.Enhancement(id, true);
+                skillDescriptions[i].text = $"<b>{skills.Definitions[id].Name}</b> " + (rank == 0 ? "· 카드로 획득" : $"Lv.{rank}\n피해 계수 {world.SkillPower(id) * 100:0.#}% · 크기 {world.SkillSize(id) * 100:0.#}%");
+                int powerCost = skills.EnhancementCost(id, false), sizeCost = skills.EnhancementCost(id, true);
+                powerLabels[i].text = $"피해 {power}/{SkillProgression.MaxEnhancement}\n" + (power >= SkillProgression.MaxEnhancement ? "최대 강화" : $"+5% · {powerCost}골드");
+                sizeLabels[i].text = $"크기 {size}/{SkillProgression.MaxEnhancement}\n" + (size >= SkillProgression.MaxEnhancement ? "최대 강화" : $"+5% · {sizeCost}골드");
+                powerButtons[i].interactable = !world.CombatPaused && rank > 0 && power < SkillProgression.MaxEnhancement && world.Gold >= powerCost;
+                sizeButtons[i].interactable = !world.CombatPaused && rank > 0 && size < SkillProgression.MaxEnhancement && world.Gold >= sizeCost;
+            }
         }
         void RefreshInventory()
         {
-            EquipmentInventory inventory = world.Inventory;
-            if (displayedGold != world.Gold)
+            var inventory = world.Inventory;
+            inventoryStats.text = $"{inventory.Columns} × {inventory.Rows} · 사용 {inventory.UsedCells}/{inventory.Columns * inventory.Rows}칸\n공격 {world.Player.Attack} · HP {world.Player.MaxHealth} · 방어 {world.Player.Defense}";
+            drawText.text = $"장비 뽑기 · {EquipmentCatalog.DrawPrice:N0}골드   (보유 {world.Gold:N0})";
+            drawButton.interactable = !world.CombatPaused && !dragging && world.Gold >= EquipmentCatalog.DrawPrice;
+            removeButton.interactable = !world.CombatPaused && !dragging && inventory.IsPlaced(selectedItem);
+            if ((shownVersion != inventory.Version || shownPage != inventoryPage) && !dragging)
+                RebuildInventory();
+            var selected = inventory.Find(selectedItem);
+            if (!dragging)
+                inventoryDetails.text = selected == null ? "그림을 배낭으로 끌어 놓으세요\n장착된 그림을 보관함으로 끌면 해제됩니다"
+                : $"<b>{selected.name} #{selected.Id}</b> · {selected.Definition.Width} × {selected.Definition.Height}\n" + ItemDescription(selected);
+            foreach (var tile in boardTiles)
+                tile.Value.color = tile.Key == selectedItem ? new Color(.72f, .88f, 1) : Color.white;
+        }
+        string ItemDescription(EquipmentItem item)
+        {
+            if (item.Definition.Kind == EquipmentKind.Stone)
             {
-                displayedGold = world.Gold;
-                drawText.text = $"뽑기 30골드 · 보유 {world.Gold}골드";
+                int target = world.Inventory.StoneTarget(item.Id);
+                return $"왼쪽 장비에 {ElementLabel(item.element)} +{item.elementalBonus * 100:0.#}%p · " + (target == 0 ? "연결 없음" : $"#{target}에 적용");
             }
-            drawButton.interactable = !world.CombatPaused && world.Gold >= EquipmentCatalog.DrawPrice;
-            removeButton.interactable = !world.CombatPaused && inventory.IsPlaced(selectedItem);
-            int pages = Mathf.Max(1, (inventory.Items.Count + itemButtons.Length - 1) / itemButtons.Length);
+            if (item.Definition.Kind == EquipmentKind.Pet)
+                return "배치하면 플레이어를 따라다니며 자동 공격";
+            var parts = new List<string>();
+            var effect = world.Inventory.Attachment(item.Id);
+            if (item.attack != 0)
+                parts.Add($"공격 +{item.attack}");
+            if (item.health != 0)
+                parts.Add($"HP +{item.health}");
+            if (item.defense != 0)
+                parts.Add($"방어 +{item.defense}");
+            if (effect.water != 0)
+                parts.Add($"물 +{effect.water:P0}");
+            if (effect.fire != 0)
+                parts.Add($"불 +{effect.fire:P0}");
+            if (effect.lightning != 0)
+                parts.Add($"번개 +{effect.lightning:P0}");
+            if (effect.wind != 0)
+                parts.Add($"바람 +{effect.wind:P0}");
+            if (effect.earth != 0)
+                parts.Add($"땅 +{effect.earth:P0}");
+            return parts.Count > 0 ? string.Join(" · ", parts) : "추가 효과 없음";
+        }
+
+        private static string ElementLabel(Element element)
+        {
+            switch (element)
+            {
+                case Element.Water:
+                    return "물";
+                case Element.Fire:
+                    return "불";
+                case Element.Lightning:
+                    return "번개";
+                case Element.Wind:
+                    return "바람";
+                case Element.Earth:
+                    return "땅";
+                default:
+                    return "무속성";
+            }
+        }
+        void RebuildInventory()
+        {
+            var inventory = world.Inventory;
+            for (int i = boardContent.childCount - 1; i >= 0; i--)
+                Destroy(boardContent.GetChild(i).gameObject);
+            foreach (var row in ownedRows)
+                Destroy(row);
+            ownedRows.Clear();
+            cells.Clear();
+            boardTiles.Clear();
+            stored.Clear();
+            foreach (var item in inventory.Items)
+                if (!inventory.IsPlaced(item.Id))
+                    stored.Add(item);
+            int pages = Mathf.Max(1, (stored.Count + OwnedPerPage - 1) / OwnedPerPage);
             inventoryPage = Mathf.Clamp(inventoryPage, 0, pages - 1);
+            cellSize = inventory.Columns <= 3 && inventory.Rows <= 3 ? 96 : 64;
+            float width = inventory.Columns * cellSize, height = inventory.Rows * cellSize;
+            boardContent.sizeDelta = new Vector2(width, height);
+            boardContent.anchoredPosition = new Vector2(Mathf.Max(0, (432 - width) * .5f), -Mathf.Max(0, (320 - height) * .5f));
+            boardScroll.horizontal = width > 432;
+            boardScroll.vertical = height > 320;
+            for (int y = 0; y < inventory.Rows; y++)
+                for (int x = 0; x < inventory.Columns; x++)
+                {
+                    var cell = Panel("Cell_" + x + "_" + y, boardContent, new Vector2(0, 1), new Vector2((x + .5f) * cellSize, -(y + .5f) * cellSize), Vector2.one * (cellSize - 4), new Color(.96f, .98f, 1), true);
+                    cells.Add(cell);
+                }
+            foreach (var item in inventory.Items)
+            {
+                if (!inventory.Position(item.Id, out Vector2Int position))
+                    continue;
+                Vector2 size = new Vector2(item.Definition.Width * cellSize - 6, item.Definition.Height * cellSize - 6);
+                var tile = Panel("Placed_" + item.Id, boardContent, new Vector2(0, 1), new Vector2(position.x * cellSize + 3, -position.y * cellSize - 3), size, Color.white, true);
+                tile.rectTransform.pivot = new Vector2(0, 1);
+                boardTiles.Add(item.Id, tile);
+                Icon(tile.transform, item.Definition.Id, Vector2.zero, size - Vector2.one * 12);
+                Label("Id", tile.transform, "#" + item.Id, new Vector2(0, 0), new Vector2(19, 13), new Vector2(36, 20), 13);
+                tile.gameObject.AddComponent<InventoryDragItem>().Initialize(this, item.Id, true);
+            }
+            for (int i = 0; i < OwnedPerPage; i++)
+            {
+                int index = inventoryPage * OwnedPerPage + i;
+                if (index >= stored.Count)
+                    break;
+                var item = stored[index];
+                var row = Panel("Owned_" + item.Id, inventoryPanel.transform, new Vector2(.5f, 1), new Vector2(0, -632 - i * 70), new Vector2(456, 60), Color.white, true);
+                ownedRows.Add(row.gameObject);
+                Icon(row.transform, item.Definition.Id, new Vector2(-188, 0), new Vector2(50, 56));
+                Label("Name", row.transform, $"<b>{item.name}</b> #{item.Id}\n{item.Definition.Width} × {item.Definition.Height} · 끌어서 장착", Vector2.one * .5f, new Vector2(24, 0), new Vector2(356, 60), 17, TextAnchor.MiddleLeft);
+                row.gameObject.AddComponent<InventoryDragItem>().Initialize(this, item.Id, false);
+            }
             previousPage.interactable = inventoryPage > 0;
             nextPage.interactable = inventoryPage < pages - 1;
-            foreach (Button cell in bagCells) cell.interactable = !world.CombatPaused;
-            if (inventoryVersion == inventory.Version && displayedSelection == selectedItem && displayedPage == inventoryPage) return;
-            inventory.Stats(out _, out _, out _, out _);
-            inventoryVersion = inventory.Version; displayedSelection = selectedItem; displayedPage = inventoryPage;
-            PlayerAgent player = world.Player;
-            inventoryStats.text = $"사용 칸 {inventory.UsedCells}/9 · 배치 {inventory.EquippedCount}개\n공격 {player.Attack} · 최대 HP {player.MaxHealth} · 방어 {player.Defense}";
-            EquipmentItem selected = inventory.Find(selectedItem);
-            selectionText.text = selected == null ? "보유 장비 선택 → 기준이 될 왼쪽 위 칸 클릭\n속성석은 바로 왼쪽 장비에만 효과 부착"
-                : $"선택: {selected.name} #{selected.Id} · {selected.Definition.Width}×{selected.Definition.Height}\n초록: 배치 가능 · 빨강: 불가 · 효과는 장비별 표시";
-            pageText.text = $"{inventoryPage + 1}/{pages} · 보유 {inventory.Items.Count}개";
-            for (int i = 0; i < bagCells.Length; i++)
-            {
-                int id = inventory.AtCell(i % 3, i / 3);
-                EquipmentItem item = inventory.Find(id);
-                cellLabels[i].text = item == null ? "빈 칸" : $"{item.name}\n#{id}";
-                Color color = item == null ? Color.white : PrototypeVisuals.ElementColor(item.element);
-                if (selected != null) color = inventory.CanPlace(selectedItem, i % 3, i / 3)
-                    ? new Color(.65f, .95f, .7f) : new Color(1f, .7f, .7f);
-                bagCells[i].GetComponent<Image>().color = color;
-            }
-            for (int i = 0; i < itemLabels.Count; i++)
-            {
-                int index = inventoryPage * itemButtons.Length + i;
-                itemButtons[i].transform.parent.gameObject.SetActive(index < inventory.Items.Count);
-                if (index >= inventory.Items.Count) continue;
-                EquipmentItem item = inventory.Items[index];
-                ElementValues effect = inventory.Attachment(item.Id);
-                string stats = item.Definition.Kind == EquipmentKind.Stone
-                    ? $"왼쪽 장비에 {(item.element == Element.Water ? "물" : "불")} +10%p → #{inventory.StoneTarget(item.Id)}"
-                    : item.Definition.Kind == EquipmentKind.Pet ? "펫 · 전투 효과 미정 · 속성석 부착 대상 아님"
-                    : $"공격 +{item.attack} HP +{item.health} 방어 +{item.defense} · 부착 물 {effect.water:P0}/불 {effect.fire:P0}";
-                itemLabels[i].text = $"{item.name} #{item.Id} ({item.Definition.Width}×{item.Definition.Height})\n{stats}";
-                equipLabels[i].text = selectedItem == item.Id ? "선택됨" : inventory.IsPlaced(item.Id) ? "배치됨" : "선택";
-            }
+            pageText.text = $"{inventoryPage + 1} / {pages} · 보관 {stored.Count}개";
+            shownVersion = inventory.Version;
+            shownPage = inventoryPage;
         }
-        void RefreshStage()
+        public void SelectInventoryItem(int id)
         {
-            bool bossPhase = world.Phase == BattlePhase.BossIntro || world.Phase == BattlePhase.BossBattle;
-            float ratio;
-            if (bossPhase)
-            {
-                SlimeEnemy boss = world.Boss;
-                string state = world.Phase == BattlePhase.BossIntro ? "보스 등장" : "보스 전투";
-                stageStatus.text = $"스테이지 {world.Stage} · {state}\n보스 HP {(boss != null ? boss.Health : 0)}/{(boss != null ? boss.MaxHealth : 0)}";
-                ratio = boss != null ? (float)boss.Health / boss.MaxHealth : 0;
-            }
-            else
-            {
-                stageStatus.text = $"스테이지 {world.Stage} · 보스 도전 {world.ProgressKills}/{world.KillGoal}";
-                ratio = (float)world.ProgressKills / world.KillGoal;
-            }
-            stageFill.color = bossPhase ? new Color(.95f, .35f, .3f) : Blue;
-            stageFill.rectTransform.sizeDelta = new Vector2(464f * Mathf.Clamp01(ratio), 10);
+            selectedItem = id;
+            Refresh();
         }
-        void OnDestroy() { if (font != null && font.name != "LegacyRuntime") Destroy(font); }
+        public void BeginItemDrag(int id, bool placed, RectTransform source, PointerEventData data)
+        {
+            if (!InventoryOpen || world.CombatPaused || dragging)
+                return;
+            var item = world.Inventory.Find(id);
+            if (item == null)
+                return;
+            draggedId = selectedItem = id;
+            grabCell = Vector2Int.zero;
+            if (placed && RectTransformUtility.ScreenPointToLocalPointInRectangle(source, data.position, null, out Vector2 point))
+                grabCell = new Vector2Int(Mathf.Clamp(Mathf.FloorToInt(point.x / cellSize), 0, item.Definition.Width - 1), Mathf.Clamp(Mathf.FloorToInt(-point.y / cellSize), 0, item.Definition.Height - 1));
+            dragging = true;
+            dragGhost = Rect("DragGhost", viewport, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(item.Definition.Width, item.Definition.Height) * cellSize - Vector2.one * 6);
+            dragGhost.pivot = new Vector2(0, 1);
+            dragImage = dragGhost.gameObject.AddComponent<Image>();
+            dragImage.sprite = PrototypeIcons.Get(item.Definition.Id);
+            dragImage.preserveAspect = true;
+            dragImage.raycastTarget = false;
+            MoveItemDrag(data);
+        }
+        bool DropCell(Vector2 screen, out Vector2Int cell)
+        {
+            cell = default;
+            if (!RectTransformUtility.RectangleContainsScreenPoint(boardViewport, screen))
+                return false;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(boardContent, screen, null, out Vector2 point))
+                return false;
+            cell = new Vector2Int(Mathf.FloorToInt(point.x / cellSize) - grabCell.x, Mathf.FloorToInt(-point.y / cellSize) - grabCell.y);
+            return true;
+        }
+        public void MoveItemDrag(PointerEventData data)
+        {
+            if (!dragging || dragGhost == null)
+                return;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, data.position, null, out Vector2 point);
+            dragGhost.anchoredPosition = point - new Vector2((grabCell.x + .5f) * cellSize, -(grabCell.y + .5f) * cellSize);
+            foreach (var cell in cells)
+                cell.color = new Color(.96f, .98f, 1);
+            if (!DropCell(data.position, out Vector2Int target))
+            {
+                dragImage.color = new Color(1, 1, 1, .75f);
+                return;
+            }
+            bool valid = world.Inventory.CanPlace(draggedId, target.x, target.y);
+            dragImage.color = valid ? new Color(.7f, 1, .8f, .9f) : new Color(1, .5f, .5f, .8f);
+            var item = world.Inventory.Find(draggedId);
+            for (int y = target.y; y < target.y + item.Definition.Height; y++)
+                for (int x = target.x; x < target.x + item.Definition.Width; x++)
+                    if (x >= 0 && y >= 0 && x < world.Inventory.Columns && y < world.Inventory.Rows)
+                        cells[y * world.Inventory.Columns + x].color = valid ? new Color(.65f, .95f, .75f) : new Color(1, .65f, .65f);
+            inventoryDetails.text = valid ? "배치 가능 · 손을 놓으면 장착합니다" : "배치 불가 · 경계 또는 다른 장비와 겹칩니다";
+        }
+        public void EndItemDrag(PointerEventData data)
+        {
+            if (!dragging)
+                return;
+            int id = draggedId;
+            bool onBoard = DropCell(data.position, out Vector2Int target);
+            bool intoStorage = RectTransformUtility.RectangleContainsScreenPoint(storageArea, data.position);
+            CancelDrag();
+            if (!world.CombatPaused && InventoryOpen)
+            {
+                if (onBoard)
+                    world.PlaceEquipment(id, target.x, target.y);
+                else if (intoStorage && world.Inventory.IsPlaced(id))
+                    world.RemoveEquipment(id);
+            }
+            Refresh();
+        }
+        void CancelDrag()
+        {
+            dragging = false;
+            draggedId = 0;
+            if (dragGhost != null)
+                Destroy(dragGhost.gameObject);
+            dragGhost = null;
+            foreach (var cell in cells)
+                if (cell != null)
+                    cell.color = new Color(.96f, .98f, 1);
+        }
+        void OnDestroy()
+        {
+            if (font != null && font.name != "LegacyRuntime")
+                Destroy(font);
+        }
     }
 }

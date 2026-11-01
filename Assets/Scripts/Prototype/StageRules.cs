@@ -3,19 +3,32 @@ using UnityEngine;
 
 namespace MallowSpellpack
 {
-    public enum BattlePhase { Farming, BossIntro, BossBattle, RetryFarming }
+    public enum BattlePhase
+    {
+        Farming = 0, BossIntro = 1, BossBattle = 2, RetryFarming = 3
+    }
 
     [Serializable]
     public sealed class StageRules
     {
-        [Min(1), InspectorName("Boss Kills")] public int FirstBossKills = 100;
+        [Min(1), InspectorName("Boss Kills")] public int FirstBossKills = 30;
+        [Min(0)] public int KillsPerStage = 1;
         // 기존 직렬화 필드를 보존한다. 사망 후에도 FirstBossKills를 공통 목표로 사용한다.
         [HideInInspector] public int RetryBossKills = 100;
         [Min(.1f)] public float BossIntroDuration = 1f;
         [Min(1)] public int EnemyAttack = 9;
-        [Min(0)] public int EnemyGold = 3, EnemyExperience = 5;
+        [Min(0)] public int EnemyGold = 3;
+        // 이전 씬의 값을 보존하지만 현재 일반 슬라임 경험치는 고정 규칙을 따른다.
+        [HideInInspector] public int EnemyExperience = 5;
+        public const int SlimeExperience = 10;
         [Min(0)] public double HealthGrowth = .15, AttackGrowth = .10, RewardGrowth = .10;
         [Min(1)] public double BossHealthMultiplier = 15, BossAttackMultiplier = 3, BossRewardMultiplier = 10;
+
+        public int Goal(int stage)
+        {
+            long goal = Math.Max(1, FirstBossKills) + (long)Math.Max(0, stage - 1) * Math.Max(0, KillsPerStage);
+            return (int)Math.Min(int.MaxValue, goal);
+        }
 
         public EnemyStats Stats(int stage, int baseHealth, bool boss)
         {
@@ -24,8 +37,9 @@ namespace MallowSpellpack
                 Count(Math.Max(1, baseHealth) * (1 + Math.Max(0, HealthGrowth) * steps)),
                 Count(Math.Max(1, EnemyAttack) * (1 + Math.Max(0, AttackGrowth) * steps)),
                 Count(Math.Max(0, EnemyGold) * (1 + Math.Max(0, RewardGrowth) * steps)),
-                Count(Math.Max(0, EnemyExperience) * (1 + Math.Max(0, RewardGrowth) * steps)));
-            if (!boss) return normal;
+                SlimeExperience);
+            if (!boss)
+                return normal;
             return new EnemyStats(
                 Count(normal.Health * Math.Max(1, BossHealthMultiplier)),
                 Count(normal.Attack * Math.Max(1, BossAttackMultiplier)),
@@ -40,13 +54,28 @@ namespace MallowSpellpack
 
     public readonly struct EnemyStats
     {
-        public int Health { get; }
-        public int Attack { get; }
-        public int Gold { get; }
-        public int Experience { get; }
+        public int Health
+        {
+            get;
+        }
+        public int Attack
+        {
+            get;
+        }
+        public int Gold
+        {
+            get;
+        }
+        public int Experience
+        {
+            get;
+        }
         public EnemyStats(int health, int attack, int gold, int experience)
         {
-            Health = health; Attack = attack; Gold = gold; Experience = experience;
+            Health = health;
+            Attack = attack;
+            Gold = gold;
+            Experience = experience;
         }
     }
 }

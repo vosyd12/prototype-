@@ -1,35 +1,27 @@
-﻿# 장비배낭
+﻿# 배낭
 
-갱신일: 2026-10-30. 코드 기준·요청 근거는 [구현 기록](기록/2026-10-30-BACKPACK_IMPLEMENTATION.md#코드-기준)을 따른다. 합의한 초기 범위는 구현·정적 검토 완료이며 컴파일·실행·사용자 최종 승인은 미실시다.
+갱신일: 2026-11-01. 현재 코드·임시값·확인 범위는 [최신 구현 기록](../../기록/2026-11-01-DATA_AND_PROGRESSION_IMPLEMENTATION.md)을 따른다. 이전 배치·화면 기록은 당시 자료다.
 
-## 현재 상태와 범위
+## 현재 상태와 사용
 
-P5 일부 구현. 5종 뽑기·개별 보유 ID·3×3 고정 형태 배치/이동/제거·왼쪽 장비 시너지·공격 출처 연결·보유 페이지 UI를 구현했다. 영구 강화 연결, 추가 버프/디버프, 펫 행동, 회전, 저장은 미구현이다.
+기본 3×3 배낭·5종 뽑기·이미지 드래그·왼쪽 속성 부착·펫 동행에 외부 장비 정의·영구 강화 합산·보유/배치 저장을 연결했다. 추가 시너지·회전은 미구현이다.
 
-[현행 규칙](../../../GAME_DESIGN.md#6-영구-강화배낭-장비골드-경제) · [남은 결정](../../../GAME_DESIGN.md#결정-대기) · [P5](../../../MILESTONES.md#p5-장비-뽑기와-배낭-빌드--일부-구현)
+우측 배낭 버튼 → 보관함의 그림을 칸으로 드래그 → 놓으면 장착한다. 장착 그림을 다른 칸으로 옮기거나 보관함에 놓아 해제한다. 경계/겹침 실패·화면 밖 취소는 원래 배치를 보존한다. 선택 후 해제 버튼도 제공한다. 고스트·가능/불가 칸·문구로 드롭을 안내한다.
 
-속성석은 장비별로만 효과를 부착한다. 신발 등 다른 장비에 붙은 효과를 캐릭터 전체 공격으로 전파하지 않으며, 2×2 슬라임은 장비가 아닌 펫으로 분류한다. 초기 형태·뽑기·수치는 현행 기획에서 확인한다.
+[현행 기획](../../../GAME_DESIGN.md#6-영구-강화배낭-장비골드-경제) · [P5](../../../MILESTONES.md#p5-장비-뽑기와-배낭-빌드--일부-구현)
 
-## 코드와 처리 흐름
+## 코드와 연결
 
-- [CombatRules.cs](../../../Assets/Scripts/Prototype/CombatRules.cs): 종류 정의·분류 enum·개별 보유·격자·대상별 부착·캐시.
-- [MallowPrototype](../../../Assets/Scripts/Prototype/MallowPrototype.cs): 시작 지급·골드 뽑기·배치/제거 진입점과 정지 상태 검사.
-- [PlayerAgent.Recalculate](../../../Assets/Scripts/Prototype/PlayerAgent.cs): 배치 스탯과 공격 출처 속성 효과 반영, 장착 회복 방지.
-- [PrototypeHud](../../../Assets/Scripts/Prototype/PrototypeHud.cs): 9칸·선택/이동/제거·보유 페이지·뽑기 결과 표시.
-- [SpellBolt](../../../Assets/Scripts/Prototype/SpellBolt.cs): 생성 당시 공격력·속성 효과 복사. 범위 스킬은 월드의 기존 피해 경로 사용.
+장비 정의는 활성 엑셀/JSON 원본과 GameDataCatalog에서 읽는다. EquipmentCatalog는 ID별 정의를 공유 캐시하고 장비 인스턴스의 ID·배치를 별도로 관리·복원한다. [공통 데이터](../../공통/데이터관리/README.md)를 따른다.
 
-배치 확정 → 경계/겹침 검사 → 버전/dirty 갱신 → 장비별 부착·스탯 재계산 → 플레이어/UI 반영. 뽑기와 보유는 배치와 분리한다. 자세한 방식·선택 이유·계산 비용은 [현재 구조](ARCHITECTURE.md)를 따른다.
+- [EquipmentInventory](../../../Assets/Scripts/Prototype/CombatRules.cs): 개별 ID·동적 격자·배치 보존 확장·부착·스탯 캐시.
+- [PrototypeHud](../../../Assets/Scripts/Prototype/PrototypeHud.cs) · [InventoryDragItem](../../../Assets/Scripts/Prototype/InventoryDragItem.cs): 보드/보관함/페이지·스크롤·포인터 드래그·드롭 확정.
+- [PrototypeIcons](../../../Assets/Scripts/Prototype/PrototypeIcons.cs) · [실제 PNG](../../../Assets/Resources/PrototypeItems/): 아이템·메뉴 그림.
+- [MallowPrototype](../../../Assets/Scripts/Prototype/MallowPrototype.cs): 장착/뽑기/스탯·펫 동행/자동 공격.
+- [현재 구조](ARCHITECTURE.md) · [사용자 확인 목록](VALIDATION.md).
 
-## 조작과 남은 확인
+Columns/Rows·Expand API와 UI는 최대 9×9를 수용한다. 기본은 3×3이며 지정 보스 최초 처치 보상으로 확장하는 규칙을 채택했다. 실제 보상 연결은 미구현이고 대상 보스·확장량은 미정이다. [채택 경위·후속 범위](../../기록/2026-11-01-LIFECYCLE_AND_PERFORMANCE_DESIGN.md). 확장은 기존 ID/배치를 보존하고 큰 보드는 스크롤한다.
 
-`SampleScene`에서 인벤토리를 열고 보유 오브젝트를 선택한 뒤 왼쪽 위 기준 칸을 누른다. 초록은 배치 가능, 빨강은 불가다. 선택 취소 후 배치된 칸을 누르면 해당 오브젝트를 선택할 수 있다. 제거 버튼은 보유를 삭제하지 않고 배치만 해제한다. 뽑기 결과는 새 보유 페이지에서 선택된다.
+속성석은 바로 왼쪽 장비에만 부착한다. 현재 단일 공격 출처 지팡이의 부착만 전투에 반영하며 다른 장비로 전역 전파하지 않는다. 펫은 배치하면 한 마리가 동행/자동 공격하고 중복 배치로 수가 늘지 않는다.
 
-[검증 상태·수동 확인](VALIDATION.md)을 따른다. 현재 단일 공격 경로는 가장 먼저 획득한 배치 지팡이의 부착 효과만 사용한다. 신발의 별도 속성 발동·펫 효과·복수 지팡이 독립 공격은 미정이다. 기본 공격의 무속성을 속성석으로 자동 변환하지 않는다.
-
-## 연결 기능과 기록
-
-[영구강화](../영구강화/README.md) · [보상전리품](../보상전리품/README.md) · [스킬](../스킬/README.md) · [보스](../보스/README.md) · [저장오프라인](../저장오프라인/README.md)
-
-[초기 설계 당시 기록](기록/2026-10-30-BACKPACK_DESIGN.md) · [추가 확정·구현·정적 검토](기록/2026-10-30-BACKPACK_IMPLEMENTATION.md) · [프로젝트 검증 표](../../기록/MILESTONE_VALIDATION.md)
-
-[C-007 배낭 확장](../../../MILESTONES.md#3-추가개선-후보)과 [C-012 추가 시너지/디버프](../../../MILESTONES.md#3-추가개선-후보)는 후보와 근거를 보존한다. 현재 구현한 왼쪽 부착을 전체 미구현 후보로 되돌리지 않으며, 후보를 자동으로 구현하지 않는다.
+아이콘은 투명 PNG이며 [생성 원본](도구/GENERATE_ICONS.mjs)을 보관한다. 프로젝트 루트에서 Node로 재생성하고 기존 GUID를 보존한다. 실제 확인 범위는 최신 기록을 따르며 실기기·전체 회귀·경제·사용자 최종 승인은 별도다.
