@@ -10,6 +10,7 @@ namespace MallowSpellpack
         Canvas canvas;
         Font font;
         Font levelFont;
+        float fittedScale = -1;
         RectTransform viewport;
         GameObject modal;
         Text levelText, resetText, timerText, previewText, titleText, confirmText;
@@ -35,25 +36,26 @@ namespace MallowSpellpack
             canvas.sortingOrder = 200;
             go.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             viewport = Rect("Portrait", canvas.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            levelButton = Button("LevelUp", viewport, new Vector2(.5f, 0), new Vector2(222, 558), new Vector2(72, 76),
+            levelButton = Button("LevelUp", viewport, new Vector2(.5f, 0), new Vector2(222, 592), PrototypeUi.MenuButtonSize,
                 () => world.BeginLevelUp(), out levelText);
-            resetButton = Button("Redistribute", viewport, new Vector2(.5f, 0), new Vector2(222, 466), new Vector2(72, 76),
+            resetButton = Button("Redistribute", viewport, new Vector2(.5f, 0), new Vector2(222, 516), PrototypeUi.MenuButtonSize,
                 () => world.OpenRedistributionMenu(), out resetText);
-            resetText.fontSize = levelText.fontSize = 16;
-            levelFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Arial" }, 20);
+            resetText.fontSize = 14;
+            levelFont = Font.CreateDynamicFontFromOSFont(new[] { "Arial Rounded MT Bold", "Malgun Gothic", "Arial" }, 16);
             if (levelFont != null)
                 levelText.font = levelFont;
             levelText.text = "LEVEL\nUP";
-            levelText.fontSize = 18;
+            levelText.rectTransform.sizeDelta = new Vector2(52, 52);
+            levelText.fontSize = 16;
             levelText.fontStyle = FontStyle.Bold;
             levelText.lineSpacing = .95f;
 
             var shade = Rect("CardModal", viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             shade.gameObject.AddComponent<Image>().color = new Color(.04f, .10f, .18f, .86f);
             modal = shade.gameObject;
-            var sheet = Rect("SelectionSheet", shade, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(508, 800));
+            var sheet = Rect("SelectionSheet", shade, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(508, 740));
             PrototypeUi.SurfaceStyle(sheet.gameObject.AddComponent<Image>(), PrototypeUi.Surface);
-            titleText = Label("Title", sheet, "스킬 선택", new Vector2(0, 325), new Vector2(468, 50), 28);
+            titleText = Label("Title", sheet, "스킬 선택", new Vector2(0, 318), new Vector2(468, 42), 26);
             titleText.fontStyle = FontStyle.Bold;
             timerText = Label("Timer", sheet, "", new Vector2(0, 268), new Vector2(468, 48), 19);
             timerText.color = PrototypeUi.Muted;
@@ -70,20 +72,24 @@ namespace MallowSpellpack
                     new Vector2((i - 1) * 160, 72), new Vector2(148, 280), () => world.PreviewCard(slot), out cardText[i]);
                 cardText[i].fontSize = 18;
             }
-            var previewBox = Rect("PreviewBox", sheet, Vector2.one * .5f, Vector2.one * .5f, new Vector2(0, -113), new Vector2(468, 62));
+            var previewBox = Rect("PreviewBox", sheet, Vector2.one * .5f, Vector2.one * .5f, new Vector2(0, -108), new Vector2(468, 52));
             PrototypeUi.SurfaceStyle(previewBox.gameObject.AddComponent<Image>(), new Color(.88f, .94f, 1f));
-            previewText = Label("Preview", previewBox, "", Vector2.zero, new Vector2(446, 56), 18);
+            previewText = Label("Preview", previewBox, "", Vector2.zero, new Vector2(446, 46), 16);
             previewText.color = Blue;
-            rerollButton = Button("Reroll", sheet, Vector2.one * .5f, new Vector2(-160, -193), new Vector2(148, 64),
+            rerollButton = Button("Reroll", sheet, Vector2.one * .5f, new Vector2(-160, -176), new Vector2(148, PrototypeUi.CompactButtonHeight),
                 () => world.RerollCards(), out rerollText);
-            deleteButton = Button("Delete", sheet, Vector2.one * .5f, new Vector2(0, -193), new Vector2(148, 64),
+            deleteButton = Button("Delete", sheet, Vector2.one * .5f, new Vector2(0, -176), new Vector2(148, PrototypeUi.CompactButtonHeight),
                 () => world.DeleteCard(), out deleteText);
-            excludeButton = Button("Exclude", sheet, Vector2.one * .5f, new Vector2(160, -193), new Vector2(148, 64),
+            excludeButton = Button("Exclude", sheet, Vector2.one * .5f, new Vector2(160, -176), new Vector2(148, PrototypeUi.CompactButtonHeight),
                 () => world.ExcludeCard(), out excludeText);
-            confirmButton = Button("Confirm", sheet, Vector2.one * .5f, new Vector2(0, -278), new Vector2(468, 64),
+            rerollText.fontSize = deleteText.fontSize = excludeText.fontSize = 15;
+            rerollText.rectTransform.sizeDelta = deleteText.rectTransform.sizeDelta = excludeText.rectTransform.sizeDelta
+                = new Vector2(132, 44);
+            confirmButton = Button("Confirm", sheet, Vector2.one * .5f, new Vector2(0, -240), new Vector2(320, PrototypeUi.CompactButtonHeight),
                 () => world.ResolveCard(), out confirmText);
             confirmText.text = "선택 확정";
-            var hint = Label("Hint", sheet, "선택 중에는 전투 정지\n창을 닫거나 선택을 미룰 수 없습니다", new Vector2(0, -347), new Vector2(468, 52), 17);
+            confirmText.fontSize = 18;
+            var hint = Label("Hint", sheet, "선택 중에는 전투 정지\n창을 닫거나 선택을 미룰 수 없습니다", new Vector2(0, -310), new Vector2(468, 44), 16);
             hint.color = PrototypeUi.Muted;
             world.Skills.Changed += Refresh;
             Refresh();
@@ -132,6 +138,11 @@ namespace MallowSpellpack
             if (world == null)
                 return;
             PrototypeUi.FitPortrait(canvas, viewport, world.BattleCamera);
+            if (!Mathf.Approximately(fittedScale, canvas.scaleFactor))
+            {
+                fittedScale = canvas.scaleFactor;
+                PrototypeUi.FitButtonText(levelText, 16);
+            }
             Refresh();
         }
         void Refresh()
@@ -147,7 +158,7 @@ namespace MallowSpellpack
             levelText.color = levelButton.interactable ? new Color(1, .93f, .7f) : PrototypeUi.Muted;
             levelButton.GetComponent<Outline>().effectColor = levelButton.interactable
                 ? new Color(.72f, .51f, .16f) : PrototypeUi.ButtonBorder;
-            resetText.text = "<size=30>↺</size>\n재분배";
+            resetText.text = "<size=24>↺</size>\n재분배";
             resetButton.interactable = !world.CombatPaused && !world.InventoryOpen;
             modal.SetActive(progress.Choosing);
             if (!progress.Choosing)

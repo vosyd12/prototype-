@@ -61,6 +61,143 @@ namespace MallowSpellpack.Editor
 
             try
             {
+                Check(report, "backpack-boss-credits-cost-and-lifetime-cap", () =>
+                {
+                    var inventory = new EquipmentInventory();
+                    Require(!inventory.Unlock(new Vector2Int(3, 0)), "재화 없이 해금됨");
+                    for (int i = 0; i < 36; i++)
+                        Require(inventory.GrantBossExpansion() == 2, "보스 보상 2개 누락");
+                    Require(inventory.ExpansionCredits == 72 && inventory.GrantBossExpansion() == 0,
+                        "추가 72칸 한도 초과");
+                    for (int x = 3; x < 75; x++)
+                        Require(inventory.Unlock(new Vector2Int(x, 0)), "연결된 비정형 해금 실패");
+                    Require(inventory.UnlockedCount == 81 && inventory.ExpansionCredits == 0
+                        && inventory.GrantBossExpansion() == 0 && !inventory.Unlock(new Vector2Int(75, 0)),
+                        "81칸 이후 보상/해금 또는 재화 중복 소비");
+                    var restored = EquipmentInventory.Restore(inventory.Capture(), inventory.Columns, inventory.Rows,
+                        6, inventory.CaptureShape(), inventory.ExpansionCredits);
+                    Require(restored.Columns == 75 && restored.IsUnlocked(74, 0)
+                        && !restored.IsUnlocked(74, 1), "9칸 너비를 넘는 모양 복원 실패");
+                });
+                Check(report, "backpack-negative-cell-and-hole-placement-roundtrip", () =>
+                {
+                    var inventory = new EquipmentInventory();
+                    int staff = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("staff")));
+                    inventory.Place(staff, 0, 0);
+                    inventory.GrantBossExpansion();
+                    Require(!inventory.Unlock(new Vector2Int(-1, -1)) && inventory.ExpansionCredits == 2,
+                        "대각선만 연결된 칸 해금/차감");
+                    Require(inventory.Unlock(new Vector2Int(-1, 0)) && inventory.ExpansionCredits == 1
+                        && !inventory.Unlock(new Vector2Int(-1, 0)), "해금 비용/중복 오류");
+                    Require(!inventory.Place(staff, -1, 0) && inventory.AtCell(0, 0) == staff,
+                        "장비의 일부가 잠긴 구멍에 배치되거나 실패 후 기존 배치 유실");
+                    var restored = EquipmentInventory.Restore(inventory.Capture(), inventory.Columns, inventory.Rows,
+                        6, inventory.CaptureShape(), inventory.ExpansionCredits);
+                    Require(restored.IsUnlocked(-1, 0) && !restored.IsUnlocked(-1, 1)
+                        && restored.ExpansionCredits == 1 && restored.AtCell(0, 0) == staff, "모양/재화/배치 불일치");
+                });
+                Check(report, "backpack-legacy-rectangle-retains-layout-without-retroactive-credits", () =>
+                {
+                    for (int version = 1; version <= 5; version++)
+                    {
+                        PlayerSaveDto data = CreateFixture(version);
+                        data.Columns = 5;
+                        data.UnlockedCells = null;
+                        data.ExpansionCredits = 72;
+                        Require(apply(data) && world.Inventory.UnlockedCount == 15
+                            && world.Inventory.ExpansionCredits == 0 && world.Inventory.AtCell(0, 0) != 0,
+                            "이전 직사각형 유실 또는 소급 재화 지급");
+                    }
+                });
+                Check(report, "backpack-malformed-shape-protects-save", () =>
+                {
+                    PlayerSaveDto missing = CreateFixture();
+                    missing.UnlockedCells = null;
+                    AssertRejected(root, "missing-shape", missing, apply);
+                    PlayerSaveDto duplicate = CreateFixture();
+                    duplicate.UnlockedCells[1] = duplicate.UnlockedCells[0];
+                    AssertRejected(root, "duplicate-shape", duplicate, apply);
+                    PlayerSaveDto disconnected = CreateFixture();
+                    var shape = new List<GridCellDto>(disconnected.UnlockedCells) { new GridCellDto { X = 10, Y = 10 } };
+                    disconnected.UnlockedCells = shape.ToArray();
+                    disconnected.Columns = disconnected.Rows = 11;
+                    AssertRejected(root, "disconnected-shape", disconnected, apply);
+                    PlayerSaveDto overBudget = CreateFixture();
+                    overBudget.ExpansionCredits = 73;
+                    AssertRejected(root, "shape-over-budget", overBudget, apply);
+                });
+                Check(report, "backpack-locked-neighbor-is-not-guard-empty-cell", () =>
+                {
+                    var inventory = new EquipmentInventory();
+                    int guard = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("guard_charm")));
+                    inventory.GrantBossExpansion();
+                    inventory.Unlock(new Vector2Int(-1, 0));
+                    inventory.Place(guard, -1, 0);
+                    Require(inventory.EmptyNeighborCount(guard, new Vector2Int(-1, 0)) == 1,
+                        "비정형 배낭 밖을 빈칸 방어로 합산");
+                });
+                Check(report, "inventory-catalyst-stacks-without-two-source-cap", () =>
+                {
+                    var inventory = new EquipmentInventory(81, 9, 9);
+                    int staff = inventory.Add(new EquipmentItem(new EquipmentDefinition("check_staff", "지팡이", 1, 3, 1, 0, 0, EquipmentKind.Staff)));
+                    Require(inventory.Place(staff, 0, 0), "지팡이 배치 실패");
+                    for (int y = 0; y < 3; y++)
+                    {
+                        int source = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("catalyst")));
+                        Require(inventory.Place(source, 1, y), "촉매 배치 실패");
+                    }
+                    Require(Math.Abs(inventory.AttackDamageMultiplier - 1.3f) < .001f && inventory.Synergies.Count == 3,
+                        "촉매 3개가 같은 다칸 지팡이에 합산되지 않음");
+                    int sourceId = inventory.Synergies[0].SourceId;
+                    Require(inventory.Remove(sourceId) && Math.Abs(inventory.AttackDamageMultiplier - 1.2f) < .001f,
+                        "해제 후 효과가 남음");
+                });
+                Check(report, "inventory-guard-counts-four-real-empty-neighbors", () =>
+                {
+                    var inventory = new EquipmentInventory();
+                    int guard = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("guard_charm")));
+                    Require(inventory.Place(guard, 1, 1), "부적 배치 실패");
+                    inventory.Stats(out _, out _, out int defense, out _);
+                    Require(defense == 4, "빈칸 4개를 +4로 계산하지 않음");
+                    Require(inventory.Place(guard, 0, 0), "모서리 이동 실패");
+                    inventory.Stats(out _, out _, out defense, out _);
+                    Require(defense == 2, "배낭 밖을 빈칸으로 계산함");
+                    Require(!inventory.Place(guard, -1, 0) && inventory.EmptyNeighborCount(guard, Vector2Int.zero) == 2,
+                        "잘못된 드롭이 배치를 변경함");
+                });
+                Check(report, "inventory-food-consumed-once-and-pet-growth-roundtrips", () =>
+                {
+                    var inventory = new EquipmentInventory();
+                    int pet = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("slime")));
+                    int food = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("pet_food")));
+                    Require(inventory.Place(pet, 0, 0) && inventory.FeedPet(food, pet), "먹이 적용 실패");
+                    Require(inventory.Find(food) == null && !inventory.FeedPet(food, pet)
+                        && inventory.Find(pet).PetAttackBonus == 1 && inventory.PetAttack(10) == 5,
+                        "먹이 중복 적용/미소모 또는 공격 +1 오류");
+                    var restored = EquipmentInventory.Restore(inventory.Capture(), 3, 3);
+                    Require(restored.ActivePetId == pet && restored.Find(pet).PetAttackBonus == 1
+                        && restored.Find(food) == null, "펫 성장/소모 복원 실패");
+                });
+                Check(report, "inventory-food-invalid-target-preserves-both-items", () =>
+                {
+                    var inventory = new EquipmentInventory();
+                    int pet = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("slime")));
+                    int food = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("pet_food")));
+                    int staff = inventory.Add(new EquipmentItem(EquipmentCatalog.Find("staff")));
+                    Require(!inventory.FeedPet(food, pet) && !inventory.FeedPet(food, staff)
+                        && inventory.Find(food) != null && inventory.Find(pet).PetAttackBonus == 0,
+                        "보관 중 펫/잘못된 대상이 먹이를 소비함");
+                    PlayerSaveDto invalid = CreateFixture();
+                    invalid.Equipment[0].PetAttackBonus = 1;
+                    AssertRejected(root, "non-pet-growth", invalid, apply);
+                });
+                Check(report, "version-four-pet-migrates-with-zero-growth", () =>
+                {
+                    PlayerSaveDto data = CreateFixture(4);
+                    Require(apply(data), "형식 4 복원 실패");
+                    foreach (EquipmentItem item in world.Inventory.Items)
+                        Require(item.PetAttackBonus == 0, "이전 펫에 임의 성장 지급");
+                });
                 Check(report, "current-normal-growth-and-equipment", () =>
                 {
                     PlayerSaveDto data = CreateFixture();
@@ -450,7 +587,8 @@ namespace MallowSpellpack.Editor
                 ContentVersion = game.ContentVersion, Gold = 123, Experience = 400, Health = 37,
                 Stage = 2, StageKills = 4, TotalKills = 31, WaterAutomatic = true, FireAutomatic = true,
                 WaterCooldown = .5f, FireCooldown = 1.5f, Columns = 3, Rows = 3,
-                Equipment = inventory.Capture(), Upgrades = permanent.Capture(), Skills = skills
+                Equipment = inventory.Capture(), UnlockedCells = inventory.CaptureShape(),
+                ExpansionCredits = inventory.ExpansionCredits, Upgrades = permanent.Capture(), Skills = skills
             };
         }
 

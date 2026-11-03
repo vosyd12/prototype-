@@ -24,5 +24,15 @@ MonoBehaviour:
     Texture: {fileID: 2800000, guid: 8d8b7a2de80b4a8185f42b35000c0f90, type: 3}
   - Id: fire
     Texture: {fileID: 2800000, guid: ad4ed75ffd8648ae804e3ea2bae84e39, type: 3}
+  - Id: catalyst
+    Texture: {fileID: 2800000, guid: 23af47aa89ac48c98fb978b42d187df3, type: 3}
+  - Id: pet_food
+    Texture: {fileID: 2800000, guid: 4fecd6391aa84d4b80dc04142ea89be6, type: 3}
+  - Id: guard_charm
+    Texture: {fileID: 2800000, guid: 066c796e6580487a94b3b15975ae138e, type: 3}
   - Id: bag
     Texture: {fileID: 2800000, guid: 000ecd1c2fb440e6982dc4908c00958f, type: 3}
+  - Id: slime_waiting
+    Texture: {fileID: 2800000, guid: 44f4bd798832489e82f6df0de38fb15a, type: 3}
+  - Id: slime_open_mouth
+    Texture: {fileID: 2800000, guid: 8fe1d0fa749e42c2b3f7785966128ce9, type: 3}

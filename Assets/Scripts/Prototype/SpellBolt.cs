@@ -23,7 +23,7 @@ namespace MallowSpellpack
             world = owner;
             direction = heading.normalized;
             element = attribute;
-            power = multiplier;
+            power = multiplier * world.Player.DamageMultiplier;
             pierces = penetration;
             speed = velocity;
             life = maximumDistance > 0 ? maximumDistance / Mathf.Max(.01f, speed) : Lifetime;
@@ -56,6 +56,13 @@ namespace MallowSpellpack
             core.transform.localScale = Vector2.one * (.13f * sizeMultiplier);
         }
         void Update() => Tick(Time.deltaTime);
+
+        public void SetDamageSnapshot(int attack, float multiplier, ElementValues elementalBonus)
+        {
+            damageAttack = attack;
+            power = multiplier;
+            bonus = elementalBonus;
+        }
         public void Tick(float delta)
         {
             if (!flying)

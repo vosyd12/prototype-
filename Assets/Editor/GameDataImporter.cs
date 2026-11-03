@@ -177,12 +177,13 @@ namespace MallowSpellpack.Editor
         private static GameDataCatalog.VisualBinding[] ReadBindings(GameTablesDto tables)
         {
             var bindings = new List<GameDataCatalog.VisualBinding>();
-            foreach (string id in tables.Equipment.Select(item => item.Id).Concat(new[] { "bag" }).Distinct())
+            foreach (string id in tables.Equipment.Select(item => item.Id)
+                .Concat(new[] { "bag", "slime_waiting", "slime_open_mouth" }).Distinct())
             {
                 Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/PrototypeItems/" + id + ".png");
                 if (texture == null)
                 {
-                    throw new InvalidDataException("Equipment 시트 ID의 아이콘이 없습니다: " + id);
+                    throw new InvalidDataException("게임 표시용 아이콘이 없습니다: " + id);
                 }
 
                 bindings.Add(new GameDataCatalog.VisualBinding { Id = id, Texture = texture });

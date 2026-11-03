@@ -93,6 +93,8 @@ namespace MallowSpellpack
         public EquipmentKind Kind;
         public Element Element;
         public float ElementalBonus;
+        public EquipmentEffect Effect;
+        public float EffectValue;
     }
 
     public enum UpgradeStat
@@ -175,6 +177,13 @@ namespace MallowSpellpack
     }
 
     [Serializable]
+    public sealed class GridCellDto
+    {
+        public int X;
+        public int Y;
+    }
+
+    [Serializable]
     public sealed class EquipmentStateDto
     {
         public int InstanceId;
@@ -182,6 +191,7 @@ namespace MallowSpellpack
         public bool Placed;
         public int X;
         public int Y;
+        public int PetAttackBonus;
     }
 
     [Serializable]
@@ -194,7 +204,7 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class PlayerSaveDto
     {
-        public const int CurrentSchemaVersion = 4;
+        public const int CurrentSchemaVersion = 6;
         public int SchemaVersion = CurrentSchemaVersion;
         public string ContentVersion;
         public long SavedAtUtcTicks;
@@ -219,6 +229,8 @@ namespace MallowSpellpack
         public int Columns = 3;
         public int Rows = 3;
         public EquipmentStateDto[] Equipment;
+        public GridCellDto[] UnlockedCells;
+        public int ExpansionCredits;
         public UpgradeStateDto[] Upgrades;
         public SkillProgressDto Skills;
     }

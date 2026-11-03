@@ -120,7 +120,15 @@ namespace MallowSpellpack
                 Require(!string.IsNullOrWhiteSpace(item.Name) && item.Width >= 1 && item.Width <= 9
                     && item.Height >= 1 && item.Height <= 9 && item.Attack >= 0 && item.Health >= 0 && item.Defense >= 0
                     && NonNegative(item.ElementalBonus) && Enum.IsDefined(typeof(EquipmentKind), item.Kind)
-                    && Enum.IsDefined(typeof(Element), item.Element), "Equipment 수치가 올바르지 않습니다.");
+                    && Enum.IsDefined(typeof(Element), item.Element) && Enum.IsDefined(typeof(EquipmentEffect), item.Effect)
+                    && NonNegative(item.EffectValue), "Equipment 수치가 올바르지 않습니다.");
+                Require((item.Effect == EquipmentEffect.None && item.EffectValue == 0)
+                    || (item.Effect == EquipmentEffect.WeaponDamageLeft && item.Kind == EquipmentKind.Support && item.EffectValue > 0)
+                    || (item.Effect == EquipmentEffect.EmptyNeighborDefense && item.Kind == EquipmentKind.Support
+                        && item.Width == 1 && item.Height == 1 && item.EffectValue >= 1 && item.EffectValue == Mathf.Floor(item.EffectValue))
+                    || (item.Effect == EquipmentEffect.FeedPet && item.Kind == EquipmentKind.Food
+                        && item.EffectValue >= 1 && (double)item.EffectValue <= int.MaxValue && item.EffectValue == Mathf.Floor(item.EffectValue)),
+                    "Equipment의 효과 종류/대상/수치가 맞지 않습니다: " + item.Id);
             }
 
             foreach (string required in new[] { "staff", "slime", "shoes", "water", "fire" })

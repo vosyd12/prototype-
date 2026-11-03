@@ -22,7 +22,7 @@ namespace MallowSpellpack
             nextFlame = Time.time + flameRules.Cooldown;
             float size = SkillSize(SkillId.FlameWall);
             StartCoroutine(WindWallEffect(flameRules.Size * size, flameRules.Range * size, flameRules.Duration,
-                flameRules.HitInterval, Player.Attack, SkillPower(SkillId.FlameWall), Player.Bonus, Element.Fire));
+                flameRules.HitInterval, Player.Attack, SkillPower(SkillId.FlameWall) * Player.DamageMultiplier, Player.Bonus, Element.Fire));
             Notify("화염 장벽 · 회전하는 불꽃");
             return true;
         }

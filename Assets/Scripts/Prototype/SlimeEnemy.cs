@@ -23,11 +23,16 @@ namespace MallowSpellpack
         public float Radius { get; private set; } = .38f;
         public int Health { get; private set; }
         public int MaxHealth { get; private set; }
+        public float HealthRatio => MaxHealth > 0 ? Mathf.Clamp01((float)Health / MaxHealth) : 0;
         public bool Alive => Health > 0 && gameObject.activeInHierarchy;
         public int HitCount { get; private set; }
         public int ContactAttacks { get; private set; }
         public float VisualHeight => visual.localPosition.y;
-        public void LoadHealth(int value) => Health = Mathf.Clamp(value, 1, MaxHealth);
+        public void LoadHealth(int value)
+        {
+            Health = Mathf.Clamp(value, 1, MaxHealth);
+            UpdateHealthBar(visual != null ? visual.localPosition.y : 0);
+        }
 
         private const float BossScale = 2.2f;
         private const float Windup = .16f, Flight = .42f, Landing = .16f;
@@ -196,10 +201,8 @@ namespace MallowSpellpack
             {
                 float phase = ActionState == EnemyActionState.Windup ? stateClock / attack.Windup
                     : ActionState == EnemyActionState.Airborne ? stateClock / attack.Flight : stateClock / attack.Recovery;
-                float height = ActionState == EnemyActionState.Airborne
-                    ? Mathf.Sin(phase * Mathf.PI) * attack.Height * AttackScale / scale : 0;
-                float squash = ActionState == EnemyActionState.Windup ? .32f * phase
-                    : ActionState == EnemyActionState.Airborne ? -.18f * Mathf.Sin(phase * Mathf.PI) : .3f * (1 - phase);
+                SlimeMotion.SampleAttack(ActionState, phase, attack.Height * AttackScale / scale,
+                    out float height, out float squash);
                 Draw(height, squash);
             }
             bool telegraph = ActionState == EnemyActionState.Windup || ActionState == EnemyActionState.Airborne;
@@ -247,7 +250,7 @@ namespace MallowSpellpack
         private void Draw(float height, float squash)
         {
             body.color = flash > 0 ? Color.white : color;
-            healthTrack.localPosition = healthFill.localPosition = new Vector3(0, healthBarHeight + height, 0);
+            UpdateHealthBar(height);
             if (flash > 0 || attackFlash > 0)
                 squash += .18f;
             visual.localPosition = new Vector3(flash > 0 ? Mathf.Sin(flash * 95) * .045f : 0, height, 0);
@@ -256,6 +259,16 @@ namespace MallowSpellpack
         }
 
         private static float AirProgress(float clock) => Mathf.Clamp01((clock - Windup) / Flight);
+
+        private void UpdateHealthBar(float height)
+        {
+            if (healthFill == null)
+                return;
+            float ratio = HealthRatio;
+            healthTrack.localPosition = new Vector3(0, healthBarHeight + height, 0);
+            healthFill.localPosition = new Vector3(0, healthBarHeight + height, 0);
+            healthFill.localScale = new Vector3(.7f * ratio, .06f, 1);
+        }
 
         // 기존 호출부 호환용. 일반 적/보스 모두 Tick의 착지 순간에만 타격한다.
         public bool TryContactAttack(MallowPrototype world) => false;
@@ -279,7 +292,7 @@ namespace MallowSpellpack
             Health = Mathf.Max(0, Health - damage);
             flash = .12f;
             HitCount++;
-            healthFill.localScale = new Vector3(.7f * Health / MaxHealth, .06f, 1);
+            UpdateHealthBar(visual.localPosition.y);
             world.FlashAt(transform.position, .22f, Color.white, .13f);
             if (Health == 0)
             {

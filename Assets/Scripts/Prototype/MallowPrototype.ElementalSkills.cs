@@ -102,7 +102,7 @@ namespace MallowSpellpack
             nextWind = Time.time + windRules.Cooldown;
             float size = SkillSize(SkillId.WindWall);
             StartCoroutine(WindWallEffect(windRules.Size * size, windRules.Range * size,
-                windRules.Duration, windRules.HitInterval, Player.Attack, SkillPower(SkillId.WindWall), Player.Bonus));
+                windRules.Duration, windRules.HitInterval, Player.Attack, SkillPower(SkillId.WindWall) * Player.DamageMultiplier, Player.Bonus));
             Notify("바람 벽 · 주변을 회전하며 공격");
             return true;
         }
@@ -139,7 +139,7 @@ namespace MallowSpellpack
             var points = new List<Vector2> { Player.transform.position };
             int attack = Player.Attack;
             float size = SkillSize(SkillId.ChainLightning);
-            float power = SkillPower(SkillId.ChainLightning);
+            float power = SkillPower(SkillId.ChainLightning) * Player.DamageMultiplier;
             ElementValues bonus = Player.Bonus;
             for (int i = 0; i < lightningRules.ChainTargets && target != null && !CombatPaused; i++)
             {

@@ -13,6 +13,9 @@ namespace MallowSpellpack
         public static readonly Color Line = new Color(.80f, .86f, .91f);
         public static readonly Color ButtonBorder = new Color(.08f, .16f, .25f);
         static Sprite rounded;
+        static Sprite roundedBorder;
+        public static readonly Vector2 MenuButtonSize = new Vector2(64, 64);
+        public const float CompactButtonHeight = 48;
         public static readonly Rect BattleDesign = new Rect(12, 192, 432, 592);
         public static Rect PortraitPixels
         {
@@ -72,16 +75,17 @@ namespace MallowSpellpack
             image.type = Image.Type.Sliced;
             image.color = color;
         }
-        public static void ButtonStyle(Button button)
+        public static void ButtonStyle(Button button, bool solidOutline = true)
         {
-            var outline = button.GetComponent<Outline>();
-            if (outline == null)
+            if (solidOutline)
             {
-                outline = button.gameObject.AddComponent<Outline>();
+                var outline = button.GetComponent<Outline>();
+                if (outline == null)
+                    outline = button.gameObject.AddComponent<Outline>();
+                outline.effectColor = ButtonBorder;
+                outline.effectDistance = new Vector2(2.5f, -2.5f);
+                outline.useGraphicAlpha = false;
             }
-            outline.effectColor = ButtonBorder;
-            outline.effectDistance = new Vector2(2.5f, -2.5f);
-            outline.useGraphicAlpha = false;
             var colors = button.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(.88f, .94f, 1f);
@@ -90,6 +94,57 @@ namespace MallowSpellpack
             colors.disabledColor = new Color(.87f, .90f, .93f);
             colors.fadeDuration = .08f;
             button.colors = colors;
+        }
+
+        // 반투명 면 뒤를 채우지 않는, 중앙이 투명한 독립 테두리다.
+        public static Image AddSurfaceBorder(Image surface, Color color)
+        {
+            if (roundedBorder == null)
+            {
+                const int size = 32;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                texture.name = "RuntimeUIBorder";
+                texture.hideFlags = HideFlags.HideAndDontSave;
+                texture.filterMode = FilterMode.Bilinear;
+                texture.wrapMode = TextureWrapMode.Clamp;
+                var pixels = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                    {
+                        var q = new Vector2(Mathf.Abs(x + .5f - 16) - 8, Mathf.Abs(y + .5f - 16) - 8);
+                        float distance = new Vector2(Mathf.Max(q.x, 0), Mathf.Max(q.y, 0)).magnitude
+                            + Mathf.Min(Mathf.Max(q.x, q.y), 0) - 8;
+                        float alpha = Mathf.Clamp01(.5f - distance) - Mathf.Clamp01(.5f - distance - 2);
+                        pixels[y * size + x] = new Color(1, 1, 1, alpha);
+                    }
+                texture.SetPixels(pixels);
+                texture.Apply();
+                roundedBorder = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * .5f, 100, 0,
+                    SpriteMeshType.FullRect, new Vector4(8, 8, 8, 8));
+                roundedBorder.hideFlags = HideFlags.HideAndDontSave;
+            }
+            var go = new GameObject("SurfaceBorder", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(surface.transform, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var border = go.GetComponent<Image>();
+            border.sprite = roundedBorder;
+            border.type = Image.Type.Sliced;
+            border.color = color;
+            border.raycastTarget = false;
+            return border;
+        }
+
+        public static void FitButtonText(Text text, int preferredSize, int minimumSize = 12)
+        {
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.fontSize = preferredSize;
+            // 명시한 줄바꿈만 사용하고 OS 글꼴 차이는 실제 글자 폭으로 보정한다.
+            while (text.fontSize > minimumSize && (text.preferredWidth > text.rectTransform.rect.width
+                || text.preferredHeight > text.rectTransform.rect.height))
+                text.fontSize--;
         }
 
         public static void IconStyle(Image image)

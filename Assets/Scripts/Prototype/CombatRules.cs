@@ -50,7 +50,12 @@ namespace MallowSpellpack
 
     public enum EquipmentKind
     {
-        Equipment = 0, Staff = 1, Stone = 2, Pet = 3
+        Equipment = 0, Staff = 1, Stone = 2, Pet = 3, Support = 4, Food = 5
+    }
+
+    public enum EquipmentEffect
+    {
+        None = 0, WeaponDamageLeft = 1, EmptyNeighborDefense = 2, FeedPet = 3
     }
 
     public sealed class EquipmentDefinition
@@ -60,8 +65,11 @@ namespace MallowSpellpack
         public readonly EquipmentKind Kind;
         public readonly Element Element;
         public readonly float ElementalBonus;
+        public readonly EquipmentEffect Effect;
+        public readonly float EffectValue;
         public EquipmentDefinition(string id, string name, int width, int height, int attack, int health,
-            int defense, EquipmentKind kind = EquipmentKind.Equipment, Element element = Element.Neutral, float bonus = 0)
+            int defense, EquipmentKind kind = EquipmentKind.Equipment, Element element = Element.Neutral, float bonus = 0,
+            EquipmentEffect effect = EquipmentEffect.None, float effectValue = 0)
         {
             Id = id;
             Name = name;
@@ -73,6 +81,8 @@ namespace MallowSpellpack
             Kind = kind;
             Element = element;
             ElementalBonus = bonus;
+            Effect = effect;
+            EffectValue = effectValue;
         }
     }
 
@@ -109,7 +119,7 @@ namespace MallowSpellpack
             foreach (EquipmentDataDto row in current.Equipment)
             {
                 var definition = new EquipmentDefinition(row.Id, row.Name, row.Width, row.Height, row.Attack,
-                    row.Health, row.Defense, row.Kind, row.Element, row.ElementalBonus);
+                    row.Health, row.Defense, row.Kind, row.Element, row.ElementalBonus, row.Effect, row.EffectValue);
                 definitions.Add(definition);
                 byId.Add(row.Id, definition);
             }
@@ -120,6 +130,7 @@ namespace MallowSpellpack
 
     public sealed class EquipmentItem
     {
+        public int PetAttackBonus { get; internal set; }
         public int Id
         {
             get; internal set;
@@ -147,9 +158,10 @@ namespace MallowSpellpack
         }
     }
 
-    public sealed class EquipmentInventory
+    public sealed partial class EquipmentInventory
     {
         public const int Width = 3, Height = 3;
+        // 이전 직사각형 생성/확장 API의 한도다. 현행 칸 해금은 MaximumCells를 사용한다.
         public const int MaximumDimension = 9;
         public int Columns
         {
@@ -164,7 +176,7 @@ namespace MallowSpellpack
         readonly Dictionary<int, EquipmentItem> owned = new Dictionary<int, EquipmentItem>();
         readonly Dictionary<int, Vector2Int> placements = new Dictionary<int, Vector2Int>();
         readonly Dictionary<int, ElementValues> attachments = new Dictionary<int, ElementValues>();
-        int[,] cells;
+        readonly Dictionary<Vector2Int, int> cells = new Dictionary<Vector2Int, int>();
         int nextId = 1, cachedAttack, cachedHealth, cachedDefense;
         ElementValues cachedBonus;
         bool dirty = true;
@@ -200,7 +212,7 @@ namespace MallowSpellpack
         {
             Columns = Mathf.Clamp(columns, 1, MaximumDimension);
             Rows = Mathf.Clamp(rows, 1, MaximumDimension);
-            cells = new int[Columns, Rows];
+            InitializeRectangle(Columns, Rows);
             Capacity = Mathf.Clamp(capacity, 1, Columns * Rows);
             view = items.AsReadOnly();
         }
@@ -229,7 +241,8 @@ namespace MallowSpellpack
                     DefinitionId = item.Definition.Id,
                     Placed = placed,
                     X = position.x,
-                    Y = position.y
+                    Y = position.y,
+                    PetAttackBonus = item.PetAttackBonus
                 };
             }
 
@@ -237,23 +250,38 @@ namespace MallowSpellpack
         }
 
         public static EquipmentInventory Restore(EquipmentStateDto[] data, int columns, int rows)
+            => Restore(data, columns, rows, 5);
+
+        public static EquipmentInventory Restore(EquipmentStateDto[] data, int columns, int rows,
+            int schemaVersion, GridCellDto[] shape = null, int expansionCredits = 0)
         {
-            if (data == null || columns < Width || rows < Height || columns > MaximumDimension || rows > MaximumDimension)
+            if (data == null || columns < Width || rows < Height
+                || columns > (schemaVersion < 6 ? MaximumDimension : MaximumCells)
+                || rows > (schemaVersion < 6 ? MaximumDimension : MaximumCells))
             {
                 throw new System.IO.InvalidDataException("배낭 저장 크기 또는 목록이 올바르지 않습니다.");
             }
 
-            var inventory = new EquipmentInventory(columns * rows, columns, rows);
+            var inventory = new EquipmentInventory();
+            if (schemaVersion < 6)
+                inventory.InitializeRectangle(columns, rows);
+            else
+                inventory.RestoreShape(shape, expansionCredits, columns, rows);
             foreach (EquipmentStateDto saved in data)
             {
                 EquipmentDefinition definition = saved == null ? null : EquipmentCatalog.Find(saved.DefinitionId);
                 if (definition == null || saved.InstanceId < 1 || saved.InstanceId == int.MaxValue
-                    || inventory.owned.ContainsKey(saved.InstanceId))
+                    || inventory.owned.ContainsKey(saved.InstanceId) || saved.PetAttackBonus < 0
+                    || (definition.Kind != EquipmentKind.Pet && saved.PetAttackBonus != 0))
                 {
                     throw new System.IO.InvalidDataException("배낭 저장 ID가 중복되거나 정의가 없습니다.");
                 }
 
-                var item = new EquipmentItem(definition) { Id = saved.InstanceId };
+                var item = new EquipmentItem(definition)
+                {
+                    Id = saved.InstanceId,
+                    PetAttackBonus = schemaVersion < 5 ? 0 : saved.PetAttackBonus
+                };
                 inventory.owned.Add(item.Id, item);
                 inventory.items.Add(item);
                 inventory.nextId = Math.Max(inventory.nextId, item.Id + 1);
@@ -267,7 +295,7 @@ namespace MallowSpellpack
             return inventory;
         }
         public EquipmentItem Find(int id) => owned.TryGetValue(id, out EquipmentItem item) ? item : null;
-        public int AtCell(int x, int y) => x >= 0 && y >= 0 && x < Columns && y < Rows ? cells[x, y] : 0;
+        public int AtCell(int x, int y) => cells.TryGetValue(new Vector2Int(x, y), out int id) ? id : 0;
         public bool Position(int id, out Vector2Int position) => placements.TryGetValue(id, out position);
         public bool Expand(int columns, int rows)
         {
@@ -275,14 +303,13 @@ namespace MallowSpellpack
                 return false;
             if (columns == Columns && rows == Rows)
                 return true;
-            var expanded = new int[columns, rows];
-            for (int y = 0; y < Rows; y++)
-                for (int x = 0; x < Columns; x++)
-                    expanded[x, y] = cells[x, y];
-            cells = expanded;
-            Columns = columns;
-            Rows = rows;
-            Capacity = columns * rows;
+            if (MinX != 0 || MinY != 0 || columns * rows > MaximumCells)
+                return false;
+            for (int y = 0; y < rows; y++)
+                for (int x = 0; x < columns; x++)
+                    unlockedCells.Add(new Vector2Int(x, y));
+            RefreshBounds();
+            ExpansionCredits = Math.Min(ExpansionCredits, MaximumCells - UnlockedCount);
             Changed();
             return true;
         }
@@ -294,13 +321,13 @@ namespace MallowSpellpack
             if (item == null || (!IsPlaced(id) && placements.Count >= Capacity))
                 return false;
             EquipmentDefinition definition = item.Definition;
-            if (x < 0 || y < 0 || definition.Width < 1 || definition.Height < 1
+            if (definition.Width < 1 || definition.Height < 1
                 || definition.Width > Columns || definition.Height > Rows
-                || x > Columns - definition.Width || y > Rows - definition.Height)
+                || x < MinX || y < MinY || x > MaxX - definition.Width + 1 || y > MaxY - definition.Height + 1)
                 return false;
             for (int row = y; row < y + definition.Height; row++)
                 for (int col = x; col < x + definition.Width; col++)
-                    if (cells[col, row] != 0 && cells[col, row] != id)
+                    if (!IsUnlocked(col, row) || (AtCell(col, row) != 0 && AtCell(col, row) != id))
                         return false;
             return true;
         }
@@ -314,7 +341,7 @@ namespace MallowSpellpack
             EquipmentDefinition definition = owned[id].Definition;
             for (int row = y; row < y + definition.Height; row++)
                 for (int col = x; col < x + definition.Width; col++)
-                    cells[col, row] = id;
+                    cells[new Vector2Int(col, row)] = id;
             placements[id] = new Vector2Int(x, y);
             Changed();
             return true;
@@ -329,10 +356,9 @@ namespace MallowSpellpack
         }
         void ClearCells(int id)
         {
-            for (int y = 0; y < Rows; y++)
-                for (int x = 0; x < Columns; x++)
-                    if (cells[x, y] == id)
-                        cells[x, y] = 0;
+            foreach (Vector2Int position in unlockedCells)
+                if (AtCell(position.x, position.y) == id)
+                    cells.Remove(position);
         }
         public bool Toggle(int index)
         {
@@ -341,8 +367,8 @@ namespace MallowSpellpack
             int id = items[index].Id;
             if (IsPlaced(id))
                 return Remove(id);
-            for (int y = 0; y < Rows; y++)
-                for (int x = 0; x < Columns; x++)
+            for (int y = MinY; y <= MaxY; y++)
+                for (int x = MinX; x <= MaxX; x++)
                     if (Place(id, x, y))
                         return true;
             return false;
@@ -430,6 +456,7 @@ namespace MallowSpellpack
                 cachedBonus.wind += sourceBonus.wind;
                 cachedBonus.earth += sourceBonus.earth;
             }
+            RebuildSynergies();
             dirty = false;
         }
         public void Stats(out int attack, out int health, out int defense, out ElementValues bonus)

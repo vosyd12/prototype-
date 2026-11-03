@@ -26,11 +26,15 @@ namespace MallowSpellpack
         private readonly Text[] permanentLabels = new Text[3];
         private readonly Button[] permanentButtons = new Button[3];
         private Button permanentMenuButton;
-        Text inventoryStats, inventoryDetails, pageText, drawText, skillWallet, resetSummary;
+        Text inventoryStats, inventoryDetails, pageText, drawText, drawWallet, skillWallet, resetSummary;
         Button previousPage, nextPage, drawButton, removeButton, resetConfirm;
         RectTransform boardViewport, boardContent, storageArea;
         ScrollRect boardScroll;
-        readonly List<Image> cells = new List<Image>();
+        readonly Dictionary<Vector2Int, Image> cells = new Dictionary<Vector2Int, Image>();
+        readonly HashSet<Vector2Int> unlockCandidates = new HashSet<Vector2Int>();
+        readonly Dictionary<int, InventoryItemMotion> itemMotions = new Dictionary<int, InventoryItemMotion>();
+        private Vector2Int boardOrigin;
+        private Vector2Int? revealCell;
         readonly List<GameObject> ownedRows = new List<GameObject>();
         readonly Dictionary<int, Image> boardTiles = new Dictionary<int, Image>();
         readonly List<EquipmentItem> stored = new List<EquipmentItem>();
@@ -43,8 +47,10 @@ namespace MallowSpellpack
         RectTransform dragGhost;
         Image dragImage;
         float cellSize;
-        bool dragging;
-        const int OwnedPerPage = 2;
+        private InventorySynergyGraphic synergyGraphic;
+        bool dragging, draggingFood;
+        const int OwnedPerPage = 6;
+        private static readonly Vector2 BackpackViewportSize = new Vector2(432, 320);
         public bool InventoryOpen => inventoryPanel != null && inventoryPanel.activeSelf;
         public bool AnyMenuOpen => activeMenu != null && activeMenu.activeSelf;
 
@@ -115,17 +121,20 @@ namespace MallowSpellpack
             text.raycastTarget = false;
             return text;
         }
-        Button Button(string name, Transform parent, string value, Vector2 anchor, Vector2 position, Vector2 size, UnityEngine.Events.UnityAction action, out Text label)
+        Button Button(string name, Transform parent, string value, Vector2 anchor, Vector2 position, Vector2 size,
+            UnityEngine.Events.UnityAction action, out Text label, bool transparentSurface = false)
         {
             var image = Panel(name, parent, anchor, position, size, Color.white, true);
             var button = image.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
-            PrototypeUi.ButtonStyle(button);
+            PrototypeUi.ButtonStyle(button, !transparentSurface);
+            if (transparentSurface)
+                PrototypeUi.AddSurfaceBorder(image, new Color(.15f, .48f, .4f, .72f));
             button.onClick.AddListener(action);
-            label = Label("Label", image.transform, value, Vector2.one * .5f, Vector2.zero, size - new Vector2(16, 10));
+            label = Label("Label", image.transform, value, Vector2.one * .5f, Vector2.zero, size - new Vector2(16, 6));
             return button;
         }
-        void Icon(Transform parent, string id, Vector2 position, Vector2 size)
+        Image Icon(Transform parent, string id, Vector2 position, Vector2 size)
         {
             var rect = Rect("Icon_" + id, parent, Vector2.one * .5f, Vector2.one * .5f, position, size);
             var image = rect.gameObject.AddComponent<Image>();
@@ -133,6 +142,7 @@ namespace MallowSpellpack
             image.preserveAspect = true;
             image.raycastTarget = false;
             PrototypeUi.IconStyle(image);
+            return image;
         }
         void Band(Vector2 center, Vector2 size)
         {
@@ -159,33 +169,33 @@ namespace MallowSpellpack
             var track = Panel("StageTrack", header.transform, Vector2.one * .5f, new Vector2(0, -66), new Vector2(468, 6), PrototypeUi.Line);
             stageFill = Panel("StageProgress", track.transform, new Vector2(0, .5f), Vector2.zero, new Vector2(468, 6), PrototypeUi.Blue);
             stageFill.rectTransform.pivot = new Vector2(0, .5f);
-            inventoryButton = Button("Inventory", viewport, "", bottom, new Vector2(222, 742), new Vector2(72, 76), ToggleInventory, out Text bag);
-            Icon(inventoryButton.transform, "bag", new Vector2(0, 12), new Vector2(40, 40));
-            bag.rectTransform.anchoredPosition = new Vector2(0, -24);
-            bag.rectTransform.sizeDelta = new Vector2(72, 24);
+            inventoryButton = Button("Inventory", viewport, "", bottom, new Vector2(222, 744), PrototypeUi.MenuButtonSize, ToggleInventory, out Text bag);
+            Icon(inventoryButton.transform, "bag", new Vector2(0, 10), new Vector2(34, 34));
+            bag.rectTransform.anchoredPosition = new Vector2(0, -19);
+            bag.rectTransform.sizeDelta = new Vector2(64, 22);
             bag.text = "배낭";
-            bag.fontSize = 16;
-            skillsMenuButton = Button("SkillsMenu", viewport, "", bottom, new Vector2(222, 650), new Vector2(72, 76), OpenSkills, out Text skillMenu);
-            Icon(skillsMenuButton.transform, "water", new Vector2(0, 12), new Vector2(36, 36));
-            skillMenu.rectTransform.anchoredPosition = new Vector2(0, -24);
-            skillMenu.rectTransform.sizeDelta = new Vector2(72, 24);
+            bag.fontSize = 14;
+            skillsMenuButton = Button("SkillsMenu", viewport, "", bottom, new Vector2(222, 668), PrototypeUi.MenuButtonSize, OpenSkills, out Text skillMenu);
+            Icon(skillsMenuButton.transform, "water", new Vector2(0, 10), new Vector2(32, 32));
+            skillMenu.rectTransform.anchoredPosition = new Vector2(0, -19);
+            skillMenu.rectTransform.sizeDelta = new Vector2(64, 22);
             skillMenu.text = "스킬 강화";
             skillMenu.fontSize = 14;
             permanentMenuButton = Button("CharacterUpgrades", viewport, "캐릭터\n강화", bottom,
-                new Vector2(222, 374), new Vector2(72, 76), OpenPermanent, out Text characterMenu);
-            characterMenu.fontSize = 16;
+                new Vector2(222, 440), PrototypeUi.MenuButtonSize, OpenPermanent, out Text characterMenu);
+            characterMenu.fontSize = 14;
             for (int i = 0; i < skillButtons.Length; i++)
             {
                 int slotIndex = i;
                 SkillId id = (SkillId)i;
                 float x = (i - 2) * 100;
                 string buttonName = i == 0 ? "ForwardSkill" : i == 1 ? "AreaSkill" : i == 2 ? "EarthSkill" : "Skill_" + id;
-                skillButtons[i] = Button(buttonName, viewport, "", bottom, new Vector2(x, 82), new Vector2(92, 104),
+                skillButtons[i] = Button(buttonName, viewport, "", bottom, new Vector2(x, 78), new Vector2(92, 88),
                     () => world.UseSkill(world.Skills.SlotSkill(slotIndex)), out skillLabels[i]);
-                skillLabels[i].fontSize = 15;
+                skillLabels[i].fontSize = 14;
                 Color tint = PrototypeVisuals.ElementColor(world.SkillElement(id));
                 skillButtons[i].GetComponent<Image>().color = Color.Lerp(Color.white, tint, .2f);
-                automaticButtons[i] = Button("Automatic_" + id, viewport, "", bottom, new Vector2(x, 166), new Vector2(92, 48),
+                automaticButtons[i] = Button("Automatic_" + id, viewport, "", bottom, new Vector2(x, 156), new Vector2(92, 48),
                     () => world.ToggleSkillAutomatic(world.Skills.SlotSkill(slotIndex)), out automaticLabels[i]);
                 automaticLabels[i].fontSize = 14;
             }
@@ -194,17 +204,18 @@ namespace MallowSpellpack
         GameObject Menu(string name, string title, float height)
         {
             var panel = Panel(name, viewport, Vector2.one * .5f, Vector2.zero, new Vector2(508, height), PrototypeUi.Surface, true);
-            Label("Title", panel.transform, "<b>" + title + "</b>", new Vector2(.5f, 1), new Vector2(-34, -38), new Vector2(380, 44), 26, TextAnchor.MiddleLeft);
-            Button("Close", panel.transform, "닫기", new Vector2(1, 1), new Vector2(-43, -38), new Vector2(64, 56), CloseInventory, out _);
+            Label("Title", panel.transform, "<b>" + title + "</b>", new Vector2(.5f, 1), new Vector2(-34, -30), new Vector2(380, 40), 24, TextAnchor.MiddleLeft);
+            Button("Close", panel.transform, "닫기", new Vector2(1, 1), new Vector2(-43, -30), new Vector2(64, PrototypeUi.CompactButtonHeight), CloseInventory, out Text close);
+            close.fontSize = 16;
             panel.gameObject.SetActive(false);
             return panel.gameObject;
         }
         void BuildInventory()
         {
-            inventoryPanel = Menu("InventoryPanel", "배낭", 908);
+            inventoryPanel = Menu("InventoryPanel", "배낭", 840);
             Transform root = inventoryPanel.transform;
-            inventoryStats = Label("InventoryStats", root, "", new Vector2(.5f, 1), new Vector2(0, -86), new Vector2(468, 44), 18);
-            boardViewport = Rect("BoardViewport", root, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -274), new Vector2(432, 320));
+            inventoryStats = Label("InventoryStats", root, "", new Vector2(.5f, 1), new Vector2(0, -76), new Vector2(468, 40), 16);
+            boardViewport = Rect("BoardViewport", root, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -260), BackpackViewportSize);
             PrototypeUi.SurfaceStyle(boardViewport.gameObject.AddComponent<Image>(), new Color(.86f, .90f, .94f));
             boardViewport.gameObject.AddComponent<RectMask2D>();
             boardContent = Rect("Board", boardViewport, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, Vector2.zero);
@@ -214,32 +225,34 @@ namespace MallowSpellpack
             boardScroll.content = boardContent;
             boardScroll.movementType = ScrollRect.MovementType.Clamped;
             boardScroll.scrollSensitivity = 28;
-            inventoryDetails = Label("Details", root, "", new Vector2(.5f, 1), new Vector2(0, -468), new Vector2(468, 54), 17);
-            removeButton = Button("Remove", root, "보관함으로 빼기", new Vector2(.5f, 1), new Vector2(-120, -535), new Vector2(228, 56),
+            inventoryDetails = Label("Details", root, "", new Vector2(.5f, 1), new Vector2(0, -446), new Vector2(468, 40), 15);
+            removeButton = Button("Remove", root, "보관함으로 빼기", new Vector2(.5f, 1), new Vector2(-112, -496), new Vector2(212, PrototypeUi.CompactButtonHeight),
                 () => { world.RemoveEquipment(selectedItem); Refresh(); }, out _);
-            Button("Deselect", root, "선택 해제", new Vector2(.5f, 1), new Vector2(120, -535), new Vector2(228, 56),
+            Button("Deselect", root, "선택 해제", new Vector2(.5f, 1), new Vector2(112, -496), new Vector2(212, PrototypeUi.CompactButtonHeight),
                 () => { selectedItem = 0; Refresh(); }, out _);
-            var storage = Panel("Storage", root, new Vector2(.5f, 1), new Vector2(0, -659), new Vector2(472, 168), new Color(.88f, .93f, .97f));
+            var storage = Panel("Storage", root, new Vector2(.5f, 1), new Vector2(0, -634), new Vector2(472, 168), new Color(.88f, .93f, .97f));
             storageArea = storage.rectTransform;
-            Label("StorageTitle", root, "<b>보관함</b> · 그림을 배낭으로 끌어 넣으세요", new Vector2(.5f, 1), new Vector2(0, -584), new Vector2(450, 22), 15);
-            previousPage = Button("Previous", root, "이전", new Vector2(.5f, 1), new Vector2(-176, -784), new Vector2(112, 50), () => { inventoryPage--; shownPage = -1; Refresh(); }, out _);
-            nextPage = Button("Next", root, "다음", new Vector2(.5f, 1), new Vector2(176, -784), new Vector2(112, 50), () => { inventoryPage++; shownPage = -1; Refresh(); }, out _);
-            pageText = Label("Page", root, "", new Vector2(.5f, 1), new Vector2(0, -784), new Vector2(224, 40));
-            drawButton = Button("Draw", root, "", new Vector2(.5f, 1), new Vector2(0, -855), new Vector2(472, 64),
+            Label("StorageTitle", root, "<b>보관함</b> · 그림을 배낭으로 끌어 넣으세요", new Vector2(.5f, 1), new Vector2(0, -536), new Vector2(450, 20), 14);
+            previousPage = Button("Previous", root, "이전", new Vector2(.5f, 1), new Vector2(-196, -748), new Vector2(72, PrototypeUi.CompactButtonHeight), () => { inventoryPage--; shownPage = -1; Refresh(); }, out _);
+            nextPage = Button("Next", root, "다음", new Vector2(.5f, 1), new Vector2(196, -748), new Vector2(72, PrototypeUi.CompactButtonHeight), () => { inventoryPage++; shownPage = -1; Refresh(); }, out _);
+            pageText = Label("Page", root, "", new Vector2(.5f, 1), new Vector2(0, -748), new Vector2(288, 32), 16);
+            drawWallet = Label("DrawWallet", root, "", new Vector2(.5f, 1), new Vector2(-120, -802), new Vector2(216, 36), 16);
+            drawButton = Button("Draw", root, "", new Vector2(.5f, 1), new Vector2(120, -802), new Vector2(216, PrototypeUi.CompactButtonHeight),
                 () => { if (world.DrawEquipment()) { selectedItem = world.Inventory.Items[world.Inventory.Items.Count - 1].Id; inventoryPage = int.MaxValue; } Refresh(); }, out drawText);
         }
         void BuildSkills()
         {
-            skillsPanel = Menu("SkillsPanel", "스킬 세부 강화", 900);
-            skillWallet = Label("Wallet", skillsPanel.transform, "", new Vector2(.5f, 1), new Vector2(0, -87), new Vector2(468, 44));
+            skillsPanel = Menu("SkillsPanel", "스킬 세부 강화", 760);
+            skillWallet = Label("Wallet", skillsPanel.transform, "", new Vector2(.5f, 1),
+                new Vector2(0, -76), new Vector2(468, 28), 16);
             Label("ScrollHint", skillsPanel.transform, "위아래로 밀어 스킬과 합체기 강화를 확인하세요", new Vector2(.5f, 1),
-                new Vector2(0, -118), new Vector2(460, 20), 13);
+                new Vector2(0, -104), new Vector2(460, 18), 13);
             RectTransform listViewport = Rect("SkillListViewport", skillsPanel.transform, new Vector2(.5f, 1),
-                new Vector2(.5f, 1), new Vector2(0, -430), new Vector2(472, 600));
+                new Vector2(.5f, 1), new Vector2(0, -392), new Vector2(472, 552));
             listViewport.gameObject.AddComponent<Image>().color = PrototypeUi.Surface;
             listViewport.gameObject.AddComponent<RectMask2D>();
             RectTransform content = Rect("SkillList", listViewport, new Vector2(.5f, 1), new Vector2(.5f, 1),
-                Vector2.zero, new Vector2(472, skillDescriptions.Length * 184));
+                Vector2.zero, Vector2.zero);
             content.pivot = new Vector2(.5f, 1);
             ScrollRect scroll = listViewport.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = listViewport;
@@ -247,54 +260,70 @@ namespace MallowSpellpack
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 28;
+            float rowOffset = 0;
             for (int i = 0; i < skillDescriptions.Length; i++)
             {
                 int index = i;
-                var row = Panel("SkillUpgrade_" + i, content, new Vector2(.5f, 1), new Vector2(0, -92 - i * 184), new Vector2(472, 176), Color.white);
-                skillDescriptions[i] = Label("Description", row.transform, "", Vector2.one * .5f, new Vector2(0, 54), new Vector2(442, 54), 17);
-                powerButtons[i] = Button("Damage", row.transform, "", Vector2.one * .5f, new Vector2(-114, -10), new Vector2(216, 54),
+                float rowHeight = (SkillId)i == SkillId.ElectricOrb ? 160 : 112;
+                var row = Panel("SkillUpgrade_" + i, content, new Vector2(.5f, 1),
+                    new Vector2(0, -rowOffset - rowHeight * .5f), new Vector2(472, rowHeight), Color.white);
+                rowOffset += rowHeight + 8;
+                skillDescriptions[i] = Label("Description", row.transform, "", Vector2.one * .5f,
+                    new Vector2(0, rowHeight * .5f - 26), new Vector2(442, 44), 16);
+                powerButtons[i] = Button("Damage", row.transform, "", Vector2.one * .5f,
+                    new Vector2(-114, rowHeight * .5f - 80), new Vector2(216, PrototypeUi.CompactButtonHeight),
                     () => world.EnhanceSkill((SkillId)index, false), out powerLabels[i]);
-                sizeButtons[i] = Button("Size", row.transform, "", Vector2.one * .5f, new Vector2(114, -10), new Vector2(216, 54),
+                sizeButtons[i] = Button("Size", row.transform, "", Vector2.one * .5f,
+                    new Vector2(114, rowHeight * .5f - 80), new Vector2(216, PrototypeUi.CompactButtonHeight),
                     () => world.EnhanceSkill((SkillId)index, true), out sizeLabels[i]);
-                powerLabels[i].fontSize = sizeLabels[i].fontSize = 17;
+                powerLabels[i].fontSize = sizeLabels[i].fontSize = 15;
                 if ((SkillId)i == SkillId.ElectricOrb)
                 {
                     projectileUpgradeButton = Button("ProjectileCount", row.transform, "", Vector2.one * .5f,
-                        new Vector2(0, -62), new Vector2(442, 38), () => world.EnhanceProjectileCount(), out projectileUpgradeText);
+                        new Vector2(0, -56), new Vector2(442, 40), () => world.EnhanceProjectileCount(), out projectileUpgradeText);
                     projectileUpgradeText.fontSize = 15;
                 }
                 powerButtons[i].GetComponent<Image>().color = new Color(.87f, .94f, 1f);
                 sizeButtons[i].GetComponent<Image>().color = new Color(.96f, .92f, .84f);
             }
-            Button("Reset", skillsPanel.transform, "투자 초기화·골드 전액 반환", new Vector2(.5f, 0), new Vector2(0, 59), new Vector2(472, 64), OpenReset, out _);
+            content.sizeDelta = new Vector2(472, rowOffset);
+            Label("ResetHint", skillsPanel.transform, "투자 골드 전액 반환", new Vector2(.5f, 0),
+                new Vector2(-120, 36), new Vector2(216, 36), 14);
+            Button("Reset", skillsPanel.transform, "스킬 재분배", new Vector2(.5f, 0),
+                new Vector2(120, 36), new Vector2(216, PrototypeUi.CompactButtonHeight), OpenReset, out _);
         }
+
         void BuildReset()
         {
-            resetPanel = Menu("ResetPanel", "스킬 재분배", 440);
-            resetSummary = Label("Summary", resetPanel.transform, "", Vector2.one * .5f, new Vector2(0, 20), new Vector2(460, 190), 20);
-            Button("Cancel", resetPanel.transform, "돌아가기", new Vector2(.5f, 0), new Vector2(-119, 58), new Vector2(228, 64), CloseInventory, out _);
-            resetConfirm = Button("Apply", resetPanel.transform, "초기화·재분배", new Vector2(.5f, 0), new Vector2(119, 58), new Vector2(228, 64),
+            resetPanel = Menu("ResetPanel", "스킬 재분배", 320);
+            resetSummary = Label("Summary", resetPanel.transform, "", new Vector2(.5f, 1),
+                new Vector2(0, -152), new Vector2(460, 140), 18);
+            Button("Cancel", resetPanel.transform, "돌아가기", new Vector2(.5f, 0),
+                new Vector2(-119, 36), new Vector2(228, PrototypeUi.CompactButtonHeight), CloseInventory, out _);
+            resetConfirm = Button("Apply", resetPanel.transform, "초기화·재분배", new Vector2(.5f, 0),
+                new Vector2(119, 36), new Vector2(228, PrototypeUi.CompactButtonHeight),
                 () => { CloseInventory(); world.BeginSkillRedistribution(); }, out _);
         }
 
         private void BuildPermanent()
         {
-            permanentPanel = Menu("PermanentUpgrades", "캐릭터 영구 강화", 800);
+            permanentPanel = Menu("PermanentUpgrades", "캐릭터 영구 강화", 576);
             permanentWallet = Label("Wallet", permanentPanel.transform, "", new Vector2(.5f, 1),
-                new Vector2(0, -88), new Vector2(468, 44), 19);
+                new Vector2(0, -76), new Vector2(468, 28), 17);
             for (int index = 0; index < permanentButtons.Length; index++)
             {
                 UpgradeStat stat = (UpgradeStat)index;
                 Image row = Panel("Upgrade_" + stat, permanentPanel.transform, new Vector2(.5f, 1),
-                    new Vector2(0, -202 - index * 180), new Vector2(472, 166), Color.white);
+                    new Vector2(0, -164 - index * 136), new Vector2(472, 128), Color.white);
                 permanentDescriptions[index] = Label("Description", row.transform, "", Vector2.one * .5f,
-                    new Vector2(0, 34), new Vector2(440, 76), 19);
+                    new Vector2(-94, 0), new Vector2(256, 68), 17);
                 permanentButtons[index] = Button("Purchase", row.transform, "", Vector2.one * .5f,
-                    new Vector2(0, -43), new Vector2(440, 58), () => world.BuyPermanentUpgrade(stat), out permanentLabels[index]);
+                    new Vector2(132, 0), new Vector2(176, PrototypeUi.CompactButtonHeight),
+                    () => world.BuyPermanentUpgrade(stat), out permanentLabels[index]);
+                permanentLabels[index].fontSize = 14;
             }
-
             Label("Persistence", permanentPanel.transform, "사망·스테이지 이동·스킬 재분배 후에도 유지\n변경 내용은 자동 저장됩니다",
-                new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(468, 58), 17);
+                new Vector2(.5f, 0), new Vector2(0, 36), new Vector2(468, 44), 15);
         }
 
         private void OpenPermanent() => OpenMenu(permanentPanel);
@@ -317,7 +346,7 @@ namespace MallowSpellpack
                     + (capped ? $"현재 {value:N0} · 최대 강화" : $"{value:N0} → {next:N0} <color=#176A48>(+{next - value:N0})</color>");
                 permanentButtons[index].interactable = !world.CombatPaused && !capped && world.Permanent.CanBuy(stat, world.Gold);
                 permanentLabels[index].text = capped ? "최대 강화" : world.Gold >= cost
-                    ? $"{cost:N0}골드로 강화" : $"{cost:N0}골드 필요 · {cost - world.Gold:N0} 부족";
+                    ? $"강화\n{cost:N0}골드" : $"{cost:N0}골드 필요\n{cost - world.Gold:N0} 부족";
             }
         }
         void OpenMenu(GameObject menu)
@@ -396,7 +425,11 @@ namespace MallowSpellpack
             bool boss = world.Phase == BattlePhase.BossIntro || world.Phase == BattlePhase.BossBattle;
             stageStatus.text = boss ? $"스테이지 {world.Stage} · 보스 {(world.Phase == BattlePhase.BossIntro ? "등장" : "전투")}   HP {(world.Boss != null ? world.Boss.Health : 0)} / {(world.Boss != null ? world.Boss.MaxHealth : 0)}"
                 : $"스테이지 {world.Stage}    보스 도전 {world.ProgressKills} / {world.KillGoal}";
-            float ratio = boss ? (world.Boss != null ? (float)world.Boss.Health / world.Boss.MaxHealth : 0) : (float)world.ProgressKills / world.KillGoal;
+            float ratio = boss ? (world.Boss != null ? world.Boss.HealthRatio : 0) : (float)world.ProgressKills / world.KillGoal;
+            Vector2 fillAnchor = new Vector2(boss ? .5f : 0, .5f);
+            stageFill.rectTransform.anchorMin = stageFill.rectTransform.anchorMax = fillAnchor;
+            stageFill.rectTransform.pivot = fillAnchor;
+            stageFill.rectTransform.anchoredPosition = Vector2.zero;
             stageFill.rectTransform.sizeDelta = new Vector2(468 * Mathf.Clamp01(ratio), 6);
             stageFill.color = boss ? new Color(.82f, .27f, .21f) : PrototypeUi.Blue;
             message.text = AnyMenuOpen || world.CardSelectionOpen ? "" : world.Message != null && world.Message.StartsWith("스킬 좌클릭:") ? "스킬 클릭: 수동 조준 · 우클릭: 자동 전환" : world.Message;
@@ -479,8 +512,9 @@ namespace MallowSpellpack
         void RefreshInventory()
         {
             var inventory = world.Inventory;
-            inventoryStats.text = $"{inventory.Columns} × {inventory.Rows} · 사용 {inventory.UsedCells}/{inventory.Columns * inventory.Rows}칸\n공격 {world.Player.Attack} · HP {world.Player.MaxHealth} · 방어 {world.Player.Defense}";
-            drawText.text = $"장비 뽑기 · {EquipmentCatalog.DrawPrice:N0}골드   (보유 {world.Gold:N0})";
+            inventoryStats.text = $"사용 {inventory.UsedCells}/{inventory.UnlockedCount}칸 · 확장 재화 {inventory.ExpansionCredits} · 최대 81칸\n공격 {world.Player.Attack} · HP {world.Player.MaxHealth} · 방어 {world.Player.Defense}";
+            drawText.text = $"장비 뽑기 · {EquipmentCatalog.DrawPrice:N0}골드";
+            drawWallet.text = $"보유 {world.Gold:N0}골드";
             drawButton.interactable = !world.CombatPaused && !dragging && world.Gold >= EquipmentCatalog.DrawPrice;
             removeButton.interactable = !world.CombatPaused && !dragging && inventory.IsPlaced(selectedItem);
             if ((shownVersion != inventory.Version || shownPage != inventoryPage) && !dragging)
@@ -491,16 +525,32 @@ namespace MallowSpellpack
                 : $"<b>{selected.name} #{selected.Id}</b> · {selected.Definition.Width} × {selected.Definition.Height}\n" + ItemDescription(selected);
             foreach (var tile in boardTiles)
                 tile.Value.color = tile.Key == selectedItem ? new Color(.72f, .88f, 1) : Color.white;
+            if (!dragging && synergyGraphic != null)
+                synergyGraphic.Show(inventory, cellSize, selectedItem, boardOrigin: boardOrigin);
         }
         string ItemDescription(EquipmentItem item)
         {
+            if (item.Definition.Effect == EquipmentEffect.FeedPet)
+                return $"배치된 슬라임 위로 드래그 · 1개 소모 / 그 펫 공격력 영구 +{item.Definition.EffectValue:0}";
+            if (item.Definition.Effect == EquipmentEffect.WeaponDamageLeft)
+            {
+                int target = world.Inventory.Position(item.Id, out Vector2Int p) ? world.Inventory.EffectTarget(item.Id, p) : 0;
+                return $"왼쪽 지팡이 기본 공격·스킬 피해 +{item.Definition.EffectValue:P0} · "
+                    + (target == 0 ? "왼쪽 지팡이 필요" : $"#{target}에 적용 · 합산 {world.Inventory.WeaponBonus(target):P0}");
+            }
+            if (item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense)
+            {
+                int count = world.Inventory.Position(item.Id, out Vector2Int p) ? world.Inventory.EmptyNeighborCount(item.Id, p) : 0;
+                return $"상하좌우 빈칸 {count}개 · 방어 +{count * item.Definition.EffectValue:0} · 배낭 밖 제외";
+            }
             if (item.Definition.Kind == EquipmentKind.Stone)
             {
                 int target = world.Inventory.StoneTarget(item.Id);
                 return $"왼쪽 장비에 {ElementLabel(item.element)} +{item.elementalBonus * 100:0.#}%p · " + (target == 0 ? "연결 없음" : $"#{target}에 적용");
             }
             if (item.Definition.Kind == EquipmentKind.Pet)
-                return "배치하면 플레이어를 따라다니며 자동 공격";
+                return $"직접 도약 · 1.5초 · 먹이 +{item.PetAttackBonus} · "
+                    + (world.Inventory.ActivePetId == item.Id ? $"동행 공격 {world.Inventory.PetAttack(world.Player.Attack)}" : "배치 펫 중 한 마리 동행");
             var parts = new List<string>();
             var effect = world.Inventory.Attachment(item.Id);
             if (item.attack != 0)
@@ -544,40 +594,98 @@ namespace MallowSpellpack
         {
             var inventory = world.Inventory;
             for (int i = boardContent.childCount - 1; i >= 0; i--)
+            {
+                boardContent.GetChild(i).gameObject.SetActive(false);
                 Destroy(boardContent.GetChild(i).gameObject);
+            }
             foreach (var row in ownedRows)
+            {
+                row.SetActive(false);
                 Destroy(row);
+            }
             ownedRows.Clear();
             cells.Clear();
             boardTiles.Clear();
+            itemMotions.Clear();
             stored.Clear();
             foreach (var item in inventory.Items)
                 if (!inventory.IsPlaced(item.Id))
                     stored.Add(item);
             int pages = Mathf.Max(1, (stored.Count + OwnedPerPage - 1) / OwnedPerPage);
             inventoryPage = Mathf.Clamp(inventoryPage, 0, pages - 1);
-            cellSize = inventory.Columns <= 3 && inventory.Rows <= 3 ? 96 : 64;
-            float width = inventory.Columns * cellSize, height = inventory.Rows * cellSize;
+            Vector2 oldPosition = boardContent.anchoredPosition;
+            Vector2Int oldOrigin = boardOrigin;
+            float oldCellSize = cellSize;
+            inventory.CopyUnlockCandidates(unlockCandidates);
+            int minX = inventory.MinX, minY = inventory.MinY, maxX = inventory.MaxX, maxY = inventory.MaxY;
+            foreach (Vector2Int candidate in unlockCandidates)
+            {
+                minX = Mathf.Min(minX, candidate.x);
+                minY = Mathf.Min(minY, candidate.y);
+                maxX = Mathf.Max(maxX, candidate.x);
+                maxY = Mathf.Max(maxY, candidate.y);
+            }
+            boardOrigin = new Vector2Int(minX, minY);
+            cellSize = inventory.UnlockedCount == EquipmentInventory.InitialCells && inventory.ExpansionCredits == 0 ? 96 : 64;
+            float width = (maxX - minX + 1) * cellSize, height = (maxY - minY + 1) * cellSize;
             boardContent.sizeDelta = new Vector2(width, height);
-            boardContent.anchoredPosition = new Vector2(Mathf.Max(0, (432 - width) * .5f), -Mathf.Max(0, (320 - height) * .5f));
-            boardScroll.horizontal = width > 432;
-            boardScroll.vertical = height > 320;
-            for (int y = 0; y < inventory.Rows; y++)
-                for (int x = 0; x < inventory.Columns; x++)
-                {
-                    var cell = Panel("Cell_" + x + "_" + y, boardContent, new Vector2(0, 1), new Vector2((x + .5f) * cellSize, -(y + .5f) * cellSize), Vector2.one * (cellSize - 4), new Color(.96f, .98f, 1), true);
-                    cells.Add(cell);
-                }
+            Vector2 centered = new Vector2(Mathf.Max(0, (BackpackViewportSize.x - width) * .5f), -Mathf.Max(0, (BackpackViewportSize.y - height) * .5f));
+            Vector2 shifted = oldPosition + Vector2.Scale((Vector2)(boardOrigin - oldOrigin), new Vector2(cellSize, -cellSize));
+            boardContent.anchoredPosition = oldCellSize == cellSize ? new Vector2(
+                width <= BackpackViewportSize.x ? centered.x : Mathf.Clamp(shifted.x, BackpackViewportSize.x - width, 0),
+                height <= BackpackViewportSize.y ? centered.y : Mathf.Clamp(shifted.y, 0, height - BackpackViewportSize.y)) : centered;
+            boardScroll.horizontal = width > BackpackViewportSize.x;
+            boardScroll.vertical = height > BackpackViewportSize.y;
+            foreach (Vector2Int p in inventory.UnlockedCells)
+            {
+                var cell = Panel("Cell_" + p.x + "_" + p.y, boardContent, new Vector2(0, 1),
+                    CellCenter(p), Vector2.one * (cellSize - 4), new Color(.96f, .98f, 1), true);
+                cells.Add(p, cell);
+                if (revealCell == p)
+                    cell.gameObject.AddComponent<BackpackCellReveal>();
+            }
+            revealCell = null;
+            foreach (Vector2Int candidate in unlockCandidates)
+            {
+                Vector2Int position = candidate;
+                Button button = Button("Unlock_" + position.x + "_" + position.y, boardContent, "+\n1 재화",
+                    new Vector2(0, 1), CellCenter(position), Vector2.one * (cellSize - 8), () =>
+                    {
+                        if (!dragging && world.UnlockBackpackCell(position))
+                        {
+                            revealCell = position;
+                            RebuildInventory();
+                        }
+                    }, out Text cost, transparentSurface: true);
+                button.image.color = new Color(.35f, .72f, .62f, .20f);
+                cost.fontSize = 13;
+            }
             foreach (var item in inventory.Items)
             {
                 if (!inventory.Position(item.Id, out Vector2Int position))
                     continue;
                 Vector2 size = new Vector2(item.Definition.Width * cellSize - 6, item.Definition.Height * cellSize - 6);
-                var tile = Panel("Placed_" + item.Id, boardContent, new Vector2(0, 1), new Vector2(position.x * cellSize + 3, -position.y * cellSize - 3), size, Color.white, true);
+                Vector2Int local = position - boardOrigin;
+                var tile = Panel("Placed_" + item.Id, boardContent, new Vector2(0, 1), new Vector2(local.x * cellSize + 3, -local.y * cellSize - 3), size, Color.white, true);
                 tile.rectTransform.pivot = new Vector2(0, 1);
                 boardTiles.Add(item.Id, tile);
-                Icon(tile.transform, item.Definition.Id, Vector2.zero, size - Vector2.one * 12);
-                Label("Id", tile.transform, "#" + item.Id, new Vector2(0, 0), new Vector2(19, 13), new Vector2(36, 20), 13);
+                Image icon = Icon(tile.transform, item.Definition.Id, Vector2.zero, size - Vector2.one * 12);
+                var motion = icon.gameObject.AddComponent<InventoryItemMotion>();
+                motion.Initialize(icon, item.Definition.Kind == EquipmentKind.Pet, item.Id);
+                itemMotions.Add(item.Id, motion);
+                if (item.Definition.Kind == EquipmentKind.Stone || item.Definition.Effect != EquipmentEffect.None
+                    || item.Definition.Kind == EquipmentKind.Pet)
+                {
+                    string badge = item.Definition.Kind == EquipmentKind.Stone ? $"{ElementLabel(item.element)}+{item.elementalBonus:P0}"
+                        : item.Definition.Effect == EquipmentEffect.WeaponDamageLeft ? $"피해 +{item.Definition.EffectValue:P0}"
+                        : item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense
+                            ? $"방어+{inventory.EmptyNeighborCount(item.Id, position) * item.Definition.EffectValue:0}"
+                        : item.Definition.Effect == EquipmentEffect.FeedPet ? "펫에게 먹이기" : $"먹이 +{item.PetAttackBonus}";
+                    var band = Panel("EffectBadge", tile.transform, new Vector2(.5f, 0), new Vector2(0, 13),
+                        new Vector2(Mathf.Max(40, size.x - 8), 22), new Color(.94f, .98f, 1f, .94f));
+                    Label("Effect", band.transform, badge, Vector2.one * .5f, Vector2.zero, band.rectTransform.sizeDelta, 11);
+                }
+                Label("Id", tile.transform, "#" + item.Id, new Vector2(0, 1), new Vector2(18, -11), new Vector2(32, 16), 10);
                 tile.gameObject.AddComponent<InventoryDragItem>().Initialize(this, item.Id, true);
             }
             for (int i = 0; i < OwnedPerPage; i++)
@@ -586,17 +694,43 @@ namespace MallowSpellpack
                 if (index >= stored.Count)
                     break;
                 var item = stored[index];
-                var row = Panel("Owned_" + item.Id, inventoryPanel.transform, new Vector2(.5f, 1), new Vector2(0, -632 - i * 70), new Vector2(456, 60), Color.white, true);
+                var row = Panel("Owned_" + item.Id, inventoryPanel.transform, new Vector2(.5f, 1), new Vector2(i % 2 == 0 ? -117 : 117, -578 - i / 2 * 54), new Vector2(224, 48), Color.white, true);
                 ownedRows.Add(row.gameObject);
-                Icon(row.transform, item.Definition.Id, new Vector2(-188, 0), new Vector2(50, 56));
-                Label("Name", row.transform, $"<b>{item.name}</b> #{item.Id}\n{item.Definition.Width} × {item.Definition.Height} · 끌어서 장착", Vector2.one * .5f, new Vector2(24, 0), new Vector2(356, 60), 17, TextAnchor.MiddleLeft);
+                Image icon = Icon(row.transform, item.Definition.Id, new Vector2(-87, 0), new Vector2(38, 40));
+                icon.gameObject.AddComponent<InventoryItemMotion>().Initialize(icon, false, item.Id);
+                Label("Name", row.transform, $"<b>{item.name}</b> #{item.Id}\n{item.Definition.Width} × {item.Definition.Height} · 드래그", Vector2.one * .5f, new Vector2(22, 0), new Vector2(160, 44), 14, TextAnchor.MiddleLeft);
                 row.gameObject.AddComponent<InventoryDragItem>().Initialize(this, item.Id, false);
             }
             previousPage.interactable = inventoryPage > 0;
             nextPage.interactable = inventoryPage < pages - 1;
+            synergyGraphic = CreateSynergyGraphic(boardContent, boardContent.sizeDelta);
+            synergyGraphic.Show(inventory, cellSize, selectedItem, boardOrigin: boardOrigin);
             pageText.text = $"{inventoryPage + 1} / {pages} · 보관 {stored.Count}개";
             shownVersion = inventory.Version;
             shownPage = inventoryPage;
+        }
+
+        private Vector2 CellCenter(Vector2Int p) => new Vector2(
+            (p.x - boardOrigin.x + .5f) * cellSize, -(p.y - boardOrigin.y + .5f) * cellSize);
+
+        private void ShowFoodRequests(int foodId)
+        {
+            foreach (var pair in itemMotions)
+                pair.Value.SetFoodRequest(world.Inventory.CanFeedPet(foodId, pair.Key));
+            draggingFood = world.Inventory.Find(foodId)?.Definition.Effect == EquipmentEffect.FeedPet;
+            world.PetFoodPreview = world.Inventory.CanFeedPet(foodId, world.Inventory.ActivePetId);
+        }
+
+        private InventorySynergyGraphic CreateSynergyGraphic(Transform parent, Vector2 size)
+        {
+            var overlay = Rect("SynergyConnections", parent, new Vector2(0, 1), new Vector2(0, 1),
+                Vector2.zero, size);
+            overlay.pivot = new Vector2(0, 1);
+            // Graphic 활성화 전에 네이티브 UI 출력 컴포넌트를 준비한다.
+            overlay.gameObject.AddComponent<CanvasRenderer>();
+            var graphic = overlay.gameObject.AddComponent<InventorySynergyGraphic>();
+            graphic.raycastTarget = false;
+            return graphic;
         }
         public void SelectInventoryItem(int id)
         {
@@ -615,6 +749,7 @@ namespace MallowSpellpack
             if (placed && RectTransformUtility.ScreenPointToLocalPointInRectangle(source, data.position, null, out Vector2 point))
                 grabCell = new Vector2Int(Mathf.Clamp(Mathf.FloorToInt(point.x / cellSize), 0, item.Definition.Width - 1), Mathf.Clamp(Mathf.FloorToInt(-point.y / cellSize), 0, item.Definition.Height - 1));
             dragging = true;
+            ShowFoodRequests(id);
             dragGhost = Rect("DragGhost", viewport, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(item.Definition.Width, item.Definition.Height) * cellSize - Vector2.one * 6);
             dragGhost.pivot = new Vector2(0, 1);
             dragImage = dragGhost.gameObject.AddComponent<Image>();
@@ -630,7 +765,7 @@ namespace MallowSpellpack
                 return false;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(boardContent, screen, null, out Vector2 point))
                 return false;
-            cell = new Vector2Int(Mathf.FloorToInt(point.x / cellSize) - grabCell.x, Mathf.FloorToInt(-point.y / cellSize) - grabCell.y);
+            cell = boardOrigin + new Vector2Int(Mathf.FloorToInt(point.x / cellSize) - grabCell.x, Mathf.FloorToInt(-point.y / cellSize) - grabCell.y);
             return true;
         }
         public void MoveItemDrag(PointerEventData data)
@@ -640,10 +775,20 @@ namespace MallowSpellpack
             RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, data.position, null, out Vector2 point);
             dragGhost.anchoredPosition = point - new Vector2((grabCell.x + .5f) * cellSize, -(grabCell.y + .5f) * cellSize);
             foreach (var cell in cells)
-                cell.color = new Color(.96f, .98f, 1);
+                cell.Value.color = new Color(.96f, .98f, 1);
             if (!DropCell(data.position, out Vector2Int target))
             {
                 dragImage.color = new Color(1, 1, 1, .75f);
+                synergyGraphic?.Show(world.Inventory, cellSize, selectedItem,
+                    draggingFood ? draggedId : 0, boardOrigin: boardOrigin);
+                return;
+            }
+            int petId = world.Inventory.AtCell(target.x, target.y);
+            if (world.Inventory.CanFeedPet(draggedId, petId))
+            {
+                dragImage.color = new Color(.7f, 1, .8f, .85f);
+                synergyGraphic?.Show(world.Inventory, cellSize, selectedItem, draggedId, target, petId, boardOrigin);
+                inventoryDetails.text = $"슬라임 #{petId}에게 먹이기 · 간식 소모 / 공격력 +{world.Inventory.Find(draggedId).Definition.EffectValue:0}";
                 return;
             }
             bool valid = world.Inventory.CanPlace(draggedId, target.x, target.y);
@@ -651,9 +796,19 @@ namespace MallowSpellpack
             var item = world.Inventory.Find(draggedId);
             for (int y = target.y; y < target.y + item.Definition.Height; y++)
                 for (int x = target.x; x < target.x + item.Definition.Width; x++)
-                    if (x >= 0 && y >= 0 && x < world.Inventory.Columns && y < world.Inventory.Rows)
-                        cells[y * world.Inventory.Columns + x].color = valid ? new Color(.65f, .95f, .75f) : new Color(1, .65f, .65f);
-            inventoryDetails.text = valid ? "배치 가능 · 손을 놓으면 장착합니다" : "배치 불가 · 경계 또는 다른 장비와 겹칩니다";
+                    if (cells.TryGetValue(new Vector2Int(x, y), out Image cell))
+                        cell.color = valid ? new Color(.65f, .95f, .75f) : new Color(1, .65f, .65f);
+            synergyGraphic?.Show(world.Inventory, cellSize, selectedItem,
+                valid || draggingFood ? draggedId : 0, target, boardOrigin: boardOrigin);
+            string effect = "";
+            if (valid && item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense)
+                effect = $" · 빈칸 {world.Inventory.EmptyNeighborCount(item.Id, target, item.Id, target)}개 / 방어 증가";
+            else if (valid && (item.Definition.Kind == EquipmentKind.Stone || item.Definition.Effect == EquipmentEffect.WeaponDamageLeft))
+            {
+                int recipient = world.Inventory.EffectTarget(item.Id, target, item.Id, target);
+                effect = recipient == 0 ? " · 왼쪽 연결 대상 없음" : $" · 왼쪽 #{recipient}에 효과 적용";
+            }
+            inventoryDetails.text = valid ? "배치 가능 · 놓으면 장착" + effect : "배치 불가 · 경계 또는 다른 장비와 겹칩니다";
         }
         public void EndItemDrag(PointerEventData data)
         {
@@ -662,10 +817,17 @@ namespace MallowSpellpack
             int id = draggedId;
             bool onBoard = DropCell(data.position, out Vector2Int target);
             bool intoStorage = RectTransformUtility.RectangleContainsScreenPoint(storageArea, data.position);
+            int petId = onBoard ? world.Inventory.AtCell(target.x, target.y) : 0;
+            bool feeding = world.Inventory.CanFeedPet(id, petId);
             CancelDrag();
             if (!world.CombatPaused && InventoryOpen)
             {
-                if (onBoard)
+                if (feeding)
+                {
+                    world.FeedPet(id, petId);
+                    selectedItem = petId;
+                }
+                else if (onBoard)
                     world.PlaceEquipment(id, target.x, target.y);
                 else if (intoStorage && world.Inventory.IsPlaced(id))
                     world.RemoveEquipment(id);
@@ -675,13 +837,14 @@ namespace MallowSpellpack
         void CancelDrag()
         {
             dragging = false;
+            ShowFoodRequests(0);
             draggedId = 0;
             if (dragGhost != null)
                 Destroy(dragGhost.gameObject);
             dragGhost = null;
             foreach (var cell in cells)
-                if (cell != null)
-                    cell.color = new Color(.96f, .98f, 1);
+                if (cell.Value != null)
+                    cell.Value.color = new Color(.96f, .98f, 1);
         }
         void OnDestroy()
         {

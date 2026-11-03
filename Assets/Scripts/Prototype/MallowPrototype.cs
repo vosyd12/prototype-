@@ -159,8 +159,17 @@ namespace MallowSpellpack
         bool cardFocusLost;
         bool applicationFocused = true, applicationPaused;
         float cardFocusLostAt;
-        SpriteRenderer pet;
-        float petAttackTimer;
+        private PetCompanion pet;
+        private int lastExpansionReward;
+        public bool PetFoodPreview
+        {
+            get => pet != null && pet.FoodRequested;
+            set
+            {
+                if (pet != null)
+                    pet.FoodRequested = value;
+            }
+        }
         private GameTablesDto gameData;
         private PlayerSaveStore saveStore;
         private PlayerSaveDto loadedProgress;
@@ -282,13 +291,10 @@ namespace MallowSpellpack
             {
                 Player.LoadHealth(loadedProgress.Health);
             }
-            var petObject = new GameObject("SlimeCompanion", typeof(SpriteRenderer));
+            var petObject = new GameObject("SlimeCompanion");
             petObject.transform.SetParent(runtimeRoot, false);
-            pet = petObject.GetComponent<SpriteRenderer>();
-            pet.sprite = PrototypeIcons.Get("slime");
-            pet.sortingOrder = 19;
-            pet.transform.localScale = Vector3.one * .85f;
-            pet.enabled = false;
+            pet = petObject.AddComponent<PetCompanion>();
+            pet.Initialize(this, enemyAttacks[enemyDefinitions["slime"].AttackId]);
             targetPreview = Visuals.Shape("AreaPreview", runtimeRoot, Vector3.zero,
                 Vector2.one * (AreaRadius * 2), new Color(1, .45f, .2f, .24f), 5);
             targetPreview.gameObject.SetActive(false);
@@ -666,7 +672,7 @@ namespace MallowSpellpack
             Vector2 center = ClampAreaPoint(point);
             nextArea = Time.time + AreaCooldown;
             float radius = AreaRadius * SkillSize(SkillId.FireArea);
-            float power = SkillPower(SkillId.FireArea);
+            float power = SkillPower(SkillId.FireArea) * Player.DamageMultiplier;
             foreach (SlimeEnemy enemy in enemies)
                 if (enemy != null && enemy.Alive && Vector2.Distance(enemy.transform.position, center) <= radius + enemy.Radius)
                     enemy.TakeDamage(CombatRules.Damage(Player.Attack, power, SkillElement(SkillId.FireArea),
@@ -735,7 +741,7 @@ namespace MallowSpellpack
             nextEarth = Time.time + EarthCooldown;
             Vector2 origin = Player.transform.position, forward = Player.Facing.normalized;
             int attack = Player.Attack;
-            float power = SkillPower(SkillId.Earthquake);
+            float power = SkillPower(SkillId.Earthquake) * Player.DamageMultiplier;
             float size = SkillSize(SkillId.Earthquake), length = EarthLength * size, width = EarthWidth * size;
             ElementValues bonus = Player.Bonus;
             foreach (SlimeEnemy enemy in enemies)
@@ -922,22 +928,30 @@ namespace MallowSpellpack
         public void OpenRedistributionMenu() => hud.OpenReset();
         void TickPet(float delta)
         {
-            pet.enabled = Inventory.PetEquipped;
-            if (!pet.enabled || CombatPaused)
-                return;
-            Vector2 desired = ClampToArena((Vector2)Player.transform.position + new Vector2(.75f, -.5f));
-            pet.transform.position = Vector2.Lerp(pet.transform.position, desired, Mathf.Clamp01(delta * 8));
-            petAttackTimer -= delta;
-            var target = NearestEnemy(pet.transform.position);
-            if (target == null || petAttackTimer > 0 || Vector2.Distance(pet.transform.position, target.transform.position) > 3.5f)
-                return;
-            Vector2 direction = (target.transform.position - pet.transform.position).normalized;
-            var bullet = FireBolt(direction, Element.Neutral, .35f, 0, 8f, .7f);
-            if (bullet != null)
-            {
-                bullet.transform.position = pet.transform.position;
-                petAttackTimer = 1.5f;
-            }
+            pet.Tick(delta);
+        }
+
+        public bool UnlockBackpackCell(Vector2Int position)
+        {
+            if (CombatPaused || !Inventory.Unlock(position))
+                return false;
+            Player.Recalculate(Inventory);
+            Notify($"배낭 1칸 확장 · {Inventory.UnlockedCount}/81칸 · 재화 {Inventory.ExpansionCredits}");
+            MarkProgressChanged(true);
+            return true;
+        }
+
+        public bool FeedPet(int foodId, int petId)
+        {
+            EquipmentItem food = Inventory.Find(foodId);
+            int increase = food == null ? 0 : (int)food.Definition.EffectValue;
+            if (CombatPaused || !Inventory.FeedPet(foodId, petId))
+                return false;
+            Player.Recalculate(Inventory);
+            pet.Fed(petId);
+            Notify($"펫 간식 사용 · 슬라임 #{petId} 공격력 +{increase}");
+            MarkProgressChanged(true);
+            return true;
         }
         void OnApplicationFocus(bool focused)
         {
@@ -1033,7 +1047,10 @@ namespace MallowSpellpack
             if (enemy.IsBoss)
             {
                 if (Phase == BattlePhase.BossBattle && enemy == Boss)
+                {
+                    lastExpansionReward = Inventory.GrantBossExpansion();
                     RequestTransition(Transition.NextStage);
+                }
                 return;
             }
             if (!Farming)
@@ -1091,7 +1108,8 @@ namespace MallowSpellpack
                 if (transition == Transition.NextStage)
                 {
                     Stage = StageRules.Add(Stage, 1);
-                    Notify($"보스 처치! · 스테이지 {Stage} 진입");
+                    Notify($"보스 처치! · 스테이지 {Stage} · 배낭 확장 재화 +{lastExpansionReward} (보유 {Inventory.ExpansionCredits})");
+                    lastExpansionReward = 0;
                 }
                 else
                 {
@@ -1116,6 +1134,7 @@ namespace MallowSpellpack
         }
         void ClearBattlefield()
         {
+            pet?.ResetAttack();
             ClearElementalEffects();
             CancelTargeting();
             foreach (SlimeEnemy enemy in enemies)
@@ -1203,7 +1222,8 @@ namespace MallowSpellpack
                 return false;
             }
 
-            var inventory = EquipmentInventory.Restore(saved.Equipment, saved.Columns, saved.Rows);
+            var inventory = EquipmentInventory.Restore(saved.Equipment, saved.Columns, saved.Rows, saved.SchemaVersion,
+                saved.UnlockedCells, saved.ExpansionCredits);
             var permanent = new PermanentProgression(gameData.Upgrades);
             permanent.Restore(saved.Upgrades);
             var skills = new SkillProgression(LevelBalance, EarthAvailable);
@@ -1297,6 +1317,8 @@ namespace MallowSpellpack
                 Columns = Inventory.Columns,
                 Rows = Inventory.Rows,
                 Equipment = Inventory.Capture(),
+                UnlockedCells = Inventory.CaptureShape(),
+                ExpansionCredits = Inventory.ExpansionCredits,
                 Upgrades = Permanent.Capture(),
                 Skills = Skills.Capture(LevelBalance, cardFocusLost ? cardFocusLostAt : Time.unscaledTime)
             };

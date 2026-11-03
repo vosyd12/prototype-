@@ -6,6 +6,8 @@ const crcTable=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88
 const crc=b=>{let c=0xffffffff;for(const v of b)c=crcTable[(c^v)&255]^(c>>>8);return(c^0xffffffff)>>>0;};
 const chunk=(name,data)=>{let n=Buffer.from(name),l=Buffer.alloc(4),c=Buffer.alloc(4);l.writeUInt32BE(data.length);c.writeUInt32BE(crc(Buffer.concat([n,data])));return Buffer.concat([l,n,data,c]);};
 function draw(id,w,h,paint){
+ if(process.argv.includes('--pet-faces-only')&&!['slime_waiting','slime_open_mouth'].includes(id))return;
+ if(process.argv.includes('--new-only')&&!['catalyst','pet_food','guard_charm'].includes(id))return;
  let p=Buffer.alloc(w*h*4);const color=s=>s.match(/../g).map(v=>parseInt(v,16));
  const dot=(x,y,c)=>{if(x<0||y<0||x>=w||y>=h)return;let i=(y*w+x)*4;p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2];p[i+3]=255;};
  const rect=(x,y,rw,rh,s)=>{let c=color(s);for(let yy=y;yy<y+rh;yy++)for(let xx=x;xx<x+rw;xx++)dot(xx,yy,c);};
@@ -23,6 +25,15 @@ draw('water',32,32,({poly,rect})=>{poly([[16,2],[28,13],[24,25],[16,30],[5,24],[
 draw('fire',32,32,({poly,rect})=>{poly([[17,1],[27,12],[26,25],[16,31],[5,25],[4,14],[10,8],[11,16]],'28364D');poly([[17,5],[24,14],[23,23],[16,27],[8,23],[7,15],[12,18]],'F47D49');poly([[17,10],[20,18],[19,24],[13,24],[10,20]],'FFD575');rect(13,18,3,5,'FFF5BC');});
 draw('shoes',64,32,({poly,rect})=>{poly([[10,4],[25,4],[25,16],[31,20],[31,28],[5,28],[3,23],[8,17]],'28364D');poly([[12,7],[22,7],[22,17],[28,22],[28,25],[7,25],[7,22],[11,18]],'A56B48');rect(10,11,13,4,'E8B960');rect(15,11,4,4,'FFF0A9');poly([[38,3],[53,3],[53,15],[61,20],[61,28],[34,28],[32,22],[37,17]],'28364D');poly([[40,6],[50,6],[50,17],[58,22],[58,25],[36,25],[36,22],[40,18]],'CB9160');rect(39,10,13,4,'E8B960');rect(44,10,4,4,'FFF0A9');rect(7,25,21,2,'664936');rect(36,25,22,2,'664936');});
 draw('slime',64,64,({ellipse,rect,poly})=>{ellipse(32,53,25,5,'D4E8E0');ellipse(32,35,26,23,'28364D');ellipse(32,35,23,20,'65C9AB');ellipse(29,30,20,16,'8CE2BF');ellipse(21,23,7,4,'D1FFE4');rect(23,32,4,8,'28364D');rect(38,32,4,8,'28364D');rect(24,32,1,2,'FFFFFF');rect(39,32,1,2,'FFFFFF');poly([[29,43],[33,45],[37,42],[35,47],[31,48]],'28364D');ellipse(19,41,4,2,'EFABB8');ellipse(46,41,4,2,'EFABB8');});
+for(const [id,height] of [['slime_waiting',3],['slime_open_mouth',6]])draw(id,64,64,({ellipse,rect})=>{
+ ellipse(32,53,25,5,'D4E8E0');ellipse(32,35,26,23,'28364D');ellipse(32,35,23,20,'65C9AB');ellipse(29,30,20,16,'8CE2BF');ellipse(21,23,7,4,'D1FFE4');
+ rect(23,31,4,8,'28364D');rect(38,31,4,8,'28364D');rect(24,31,1,2,'FFFFFF');rect(39,31,1,2,'FFFFFF');
+ ellipse(19,41,4,2,'EFABB8');ellipse(46,41,4,2,'EFABB8');
+ ellipse(33,45,6,height,'28364D');ellipse(33,45,4,height-1,'67354C');ellipse(33,45+height*.4,3,Math.max(1,height*.3),'EFABB8');
+});
 draw('bag',48,48,({rect,poly})=>{poly([[16,4],[31,4],[34,12],[40,16],[40,41],[8,41],[8,16],[13,12]],'28364D');rect(18,7,11,8,'E1B876');rect(12,15,24,23,'B78352');rect(15,25,18,12,'E6BB7E');rect(14,23,20,4,'28364D');rect(22,22,5,7,'F8E4A9');rect(12,16,24,3,'EDC990');});
+draw('catalyst',32,32,({poly,rect})=>{poly([[16,1],[28,13],[25,25],[16,31],[5,25],[3,13]],'28364D');poly([[16,5],[24,14],[21,23],[16,27],[9,22],[7,14]],'A485E6');poly([[16,5],[16,25],[9,14]],'DED2FF');rect(3,12,8,4,'F4C567');poly([[2,14],[9,8],[9,21]],'F4C567');});
+draw('pet_food',32,32,({ellipse,rect})=>{ellipse(8,8,6,6,'28364D');ellipse(24,24,6,6,'28364D');rect(7,6,20,20,'28364D');ellipse(8,8,4,4,'EFC679');ellipse(24,24,4,4,'EFC679');rect(9,9,15,14,'CC914C');rect(12,10,9,5,'F6DA9B');ellipse(19,20,2,2,'935B37');});
+draw('guard_charm',32,32,({poly,rect})=>{poly([[4,4],[28,4],[27,20],[16,31],[5,20]],'28364D');poly([[7,7],[25,7],[24,19],[16,27],[8,19]],'53AE9B');poly([[9,9],[16,9],[16,24],[10,18]],'A5E8CF');rect(13,10,6,12,'F8E3A0');rect(10,13,12,5,'F8E3A0');});
 for(const dir of ['Assets/Resources','Assets/Resources/PrototypeItems'])if(!fs.existsSync(`${dir}.meta`))fs.writeFileSync(`${dir}.meta`,`fileFormatVersion: 2\nguid: ${crypto.randomUUID().replaceAll('-','')}\nfolderAsset: yes\nDefaultImporter:\n  externalObjects: {}\n  userData:\n  assetBundleName:\n  assetBundleVariant:\n`);
-console.log('Created six transparent prototype PNG icons and preserved existing GUIDs.');
+console.log('Updated requested transparent prototype icons and preserved existing GUIDs.');

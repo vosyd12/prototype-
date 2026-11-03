@@ -46,6 +46,7 @@ namespace MallowSpellpack
         }
         public void Recalculate(EquipmentInventory inventory)
         {
+            DamageMultiplier = inventory.AttackDamageMultiplier;
             inventory.Stats(out int attack, out int health, out int defense, out ElementValues bonus);
             CharacterStatsDto investment = permanent == null ? default : permanent.BonusStats;
             state.SetStats(new CharacterStatsDto
@@ -61,6 +62,8 @@ namespace MallowSpellpack
         {
             return (int)System.Math.Min(int.MaxValue, System.Math.Max(0, (long)basis + equipment + investment));
         }
+
+        public float DamageMultiplier { get; private set; } = 1;
 
         public void RestoreHealth(int amount) => state.RestoreHealth(amount);
         public void LoadHealth(int value) => state.SetHealth(Mathf.Max(1, value));

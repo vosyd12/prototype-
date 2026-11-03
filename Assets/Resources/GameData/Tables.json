@@ -1,7 +1,7 @@
 {
     "SchemaVersion": 2,
-    "ContentVersion": "2026-11-03.3",
-    "SourceHash": "ddea2dcc5d40875e97d1dbadd3e3f0ebae537271c013df676be35a73957a9295",
+    "ContentVersion": "2026-11-03.4",
+    "SourceHash": "25cc31f877b507012cc3cd12e069f4f6adf95a8e826fe5e59a4c73da8d6af901",
     "DrawPrice": 30,
     "HealOnHealthUpgrade": true,
     "RestoreBossBattle": false,
@@ -291,7 +291,9 @@
             "Defense": 0,
             "Kind": 1,
             "Element": 0,
-            "ElementalBonus": 0.0
+            "ElementalBonus": 0.0,
+            "Effect": 0,
+            "EffectValue": 0.0
         },
         {
             "Id": "slime",
@@ -303,7 +305,9 @@
             "Defense": 0,
             "Kind": 3,
             "Element": 0,
-            "ElementalBonus": 0.0
+            "ElementalBonus": 0.0,
+            "Effect": 0,
+            "EffectValue": 0.0
         },
         {
             "Id": "shoes",
@@ -315,7 +319,9 @@
             "Defense": 3,
             "Kind": 0,
             "Element": 0,
-            "ElementalBonus": 0.0
+            "ElementalBonus": 0.0,
+            "Effect": 0,
+            "EffectValue": 0.0
         },
         {
             "Id": "water",
@@ -327,7 +333,9 @@
             "Defense": 0,
             "Kind": 2,
             "Element": 1,
-            "ElementalBonus": 0.10000000149011612
+            "ElementalBonus": 0.10000000149011612,
+            "Effect": 0,
+            "EffectValue": 0.0
         },
         {
             "Id": "fire",
@@ -339,7 +347,51 @@
             "Defense": 0,
             "Kind": 2,
             "Element": 2,
-            "ElementalBonus": 0.10000000149011612
+            "ElementalBonus": 0.10000000149011612,
+            "Effect": 0,
+            "EffectValue": 0.0
+        },
+        {
+            "Id": "catalyst",
+            "Name": "마력 촉매",
+            "Width": 1,
+            "Height": 1,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 4,
+            "Element": 0,
+            "ElementalBonus": 0.0,
+            "Effect": 1,
+            "EffectValue": 0.10000000149011612
+        },
+        {
+            "Id": "pet_food",
+            "Name": "펫 간식",
+            "Width": 1,
+            "Height": 1,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 5,
+            "Element": 0,
+            "ElementalBonus": 0.0,
+            "Effect": 3,
+            "EffectValue": 1.0
+        },
+        {
+            "Id": "guard_charm",
+            "Name": "수호 부적",
+            "Width": 1,
+            "Height": 1,
+            "Attack": 0,
+            "Health": 0,
+            "Defense": 0,
+            "Kind": 4,
+            "Element": 0,
+            "ElementalBonus": 0.0,
+            "Effect": 2,
+            "EffectValue": 1.0
         }
     ],
     "Upgrades": [

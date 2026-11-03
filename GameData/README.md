@@ -62,3 +62,9 @@ JSON으로 전환할 때는 최신 수치를 옮긴 뒤 선택한다. 엑셀의 
 영구 강화의 초기 수치·HP 구매 처리·보스 재접속 기준은 사용 가능한 프로토타입 연결을 위한 에이전트 선택 임시값이다. [기획](../GAME_DESIGN.md) · [구현 기록](../문서/기록/2026-11-01-DATA_AND_PROGRESSION_IMPLEMENTATION.md)에서 범위와 미검증 사항을 확인한다.
 
 2026-11-03.1 원본의 바람·번개 수치는 에이전트가 선택한 조정 가능한 초기값이며 사용자 최종 밸런스 확정과 구분한다. [5종 구현·수치 출처·확인 범위](../문서/기능/스킬/기록/2026-11-03-FIVE_SKILL_EFFECTS.md)를 따른다. 당시 외부 수치 스키마는 1·플레이어 저장 payload는 3이었다. 현재 버전은 위 몬스터 안내를 따른다.
+
+## 배낭 효과와 먹이 성장
+
+현재 ContentVersion은 2026-11-03.4이며 게임 수치 형식 2를 유지한다. Equipment에 Effect/EffectValue 열을 추가했다. 기존 5종은 None/0, 촉매는 WeaponDamageLeft/0.1, 부적은 EmptyNeighborDefense/1, 간식은 FeedPet/1이다. Kind의 기존 번호는 유지하고 Support=4/Food=5를 추가했다. 8개 행은 균등 추첨하며 시작 지급은 기존 5종이다.
+
+새 아이템 ID와 같은 이름의 PNG를 포함한다. 개별 먹이 성장은 공유 원본이 아닌 플레이어 payload 5의 EquipmentStateDto.PetAttackBonus에 기록한다. 원본 1~4는 성장 0으로 이행한다. 계산된 시너지는 저장하지 않는다. [선택 이유·호환·한계](../문서/기능/장비배낭/기록/2026-11-03-ITEM_SYNERGY_AND_PET_FEEDING.md).
