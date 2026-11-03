@@ -78,8 +78,7 @@ namespace MallowSpellpack.Editor
 
                 Check(report, "legacy-empty-selection-migration", () =>
                 {
-                    PlayerSaveDto data = CreateFixture();
-                    data.SchemaVersion = 1;
+                    PlayerSaveDto data = CreateFixture(1);
                     PlayerSaveStore store = Write(root, "legacy-empty", data);
                     string before = File.ReadAllText(store.Path);
                     Require(store.TryLoad(apply, out bool recovered) && !recovered && !world.CardSelectionOpen,
@@ -91,23 +90,24 @@ namespace MallowSpellpack.Editor
 
                 Check(report, "reconnect-clears-inflated-skill-cooldowns", () =>
                 {
-                    PlayerSaveDto data = CreateFixture();
-                    data.WaterCooldown = 80;
-                    data.FireCooldown = 103;
-                    data.EarthCooldown = 101;
-                    foreach (int version in new[] { 1, PlayerSaveDto.CurrentSchemaVersion })
+                    foreach (int version in new[] { 1, 2, PlayerSaveDto.CurrentSchemaVersion })
                     {
-                        data.SchemaVersion = version;
+                        PlayerSaveDto data = CreateFixture(version);
+                        data.WaterCooldown = 80;
+                        data.FireCooldown = 103;
+                        data.EarthCooldown = 101;
                         PlayerSaveStore store = Write(root, "cooldown-reset-" + version, data);
                         Require(store.TryLoad(apply, out _) && world.BoltRemaining == 0
-                            && world.AreaRemaining == 0 && world.EarthRemaining == 0,
+                            && world.AreaRemaining == 0 && world.EarthRemaining == 0
+                            && world.WindRemaining == 0 && world.LightningRemaining == 0,
                             "재접속 시 이전 쿨다운을 초기화하지 않음");
                         Require(world.BoltAutomatic && world.AreaAutomatic && world.Gold == data.Gold,
                             "쿨다운 초기화가 자동 설정/성장을 변경함");
                     }
                 });
 
-                Check(report, "current-active-selection", () => AssertChoice(root, "current-choice", 2, rules, apply, world));
+                Check(report, "current-active-selection", () => AssertChoice(root, "current-choice", PlayerSaveDto.CurrentSchemaVersion, rules, apply, world));
+                Check(report, "version-two-active-selection", () => AssertChoice(root, "version-two-choice", 2, rules, apply, world));
                 Check(report, "legacy-active-selection", () => AssertChoice(root, "legacy-choice", 1, rules, apply, world));
 
                 Check(report, "redistribution-investment-preserved", () =>
@@ -139,8 +139,7 @@ namespace MallowSpellpack.Editor
 
                 Check(report, "legacy-small-time-rounding", () =>
                 {
-                    PlayerSaveDto data = CreateChoice(rules);
-                    data.SchemaVersion = 1;
+                    PlayerSaveDto data = CreateChoice(rules, 1);
                     data.Skills.Selection.EntranceRemaining = rules.CardEntranceDuration + .001f;
                     data.Skills.Selection.SelectionRemaining = rules.CardEntranceDuration + LevelUpRules.SelectionSeconds + .001f;
                     PlayerSaveStore store = Write(root, "legacy-rounding", data);
@@ -163,8 +162,7 @@ namespace MallowSpellpack.Editor
                 });
                 Check(report, "reject-partial-legacy-selection", () =>
                 {
-                    PlayerSaveDto data = CreateFixture();
-                    data.SchemaVersion = 1;
+                    PlayerSaveDto data = CreateFixture(1);
                     data.Skills.Selection = new CardStateDto { Gold = new bool[1], Skills = new SkillId[0] };
                     AssertRejected(root, "legacy-partial", data, apply);
                 });
@@ -269,8 +267,7 @@ namespace MallowSpellpack.Editor
                 });
                 Check(report, "legacy-migrates-to-current-on-save", () =>
                 {
-                    PlayerSaveDto data = CreateFixture();
-                    data.SchemaVersion = 1;
+                    PlayerSaveDto data = CreateFixture(1);
                     PlayerSaveStore store = Write(root, "upgrade", data);
                     Require(store.TryLoad(apply, out _), "이전 저장 이행 실패");
                     data.SchemaVersion = PlayerSaveDto.CurrentSchemaVersion;
@@ -290,6 +287,110 @@ namespace MallowSpellpack.Editor
                     AssertRejected(root, "partial-commit", invalid, apply);
                     Require(world.Gold == gold && ReferenceEquals(world.Inventory, inventory), "실패 후보가 월드에 일부 적용됨");
                 });
+                Check(report, "legacy-three-skills-expand-without-granting-new-skills", () =>
+                {
+                    foreach (int version in new[] { 1, 2 })
+                    {
+                        PlayerSaveDto data = CreateFixture(version);
+                        Require(apply(data) && world.Skills.Definitions.Count == 7
+                            && world.Skills.Rank(SkillId.WindWall) == 0 && world.Skills.Rank(SkillId.ChainLightning) == 0
+                            && world.Skills.Enhancement(SkillId.WaterBolt, false) == 2 && world.Gold == data.Gold,
+                            "이전 저장 이행이 새 스킬을 지급하거나 기존 투자를 변경함");
+                    }
+                });
+                Check(report, "new-skills-and-automatic-settings-roundtrip", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    foreach (SkillStateDto state in data.Skills.Skills)
+                    {
+                        if (state.Id == SkillId.WindWall || state.Id == SkillId.ChainLightning)
+                        {
+                            state.Rank = 2;
+                            state.SizeLevel = 1;
+                        }
+                    }
+                    data.WindAutomatic = data.LightningAutomatic = true;
+                    PlayerSaveStore store = Write(root, "five-skills", data);
+                    Require(store.TryLoad(apply, out _) && world.WindAutomatic && world.LightningAutomatic
+                        && world.Skills.Rank(SkillId.WindWall) == 2 && world.Skills.Rank(SkillId.ChainLightning) == 2
+                        && world.Skills.Enhancement(SkillId.WindWall, true) == 1, "바람/번개 상태 복원 실패");
+                    Require(world.Skills.BeginRedistribution(rules, 100, out _)
+                        && world.Skills.Rank(SkillId.WindWall) == 0 && world.Skills.Rank(SkillId.ChainLightning) == 0,
+                        "재분배가 바람/번개 획득을 초기화하지 않음");
+                });
+                Check(report, "current-missing-new-skill-is-rejected", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.Skills.Skills = Array.FindAll(data.Skills.Skills, state => state.Id != SkillId.WindWall);
+                    AssertRejected(root, "missing-wind", data, apply);
+                });
+                Check(report, "version-three-five-skills-migrate", () =>
+                {
+                    PlayerSaveDto data = CreateFixture(3);
+                    Require(apply(data) && world.Skills.Rank(SkillId.FlameWall) == 0
+                        && world.Skills.Rank(SkillId.ElectricOrb) == 0 && world.Skills.SlotSkill(0) == SkillId.WaterBolt,
+                        "기존 5종의 합체/슬롯 이행 실패");
+                });
+                Check(report, "fusion-card-replaces-two-slots-without-refund-or-transfer", () =>
+                {
+                    PlayerSaveDto data = CreateFusionChoice(rules, SkillId.FlameWall);
+                    Require(apply(data), "합체 선택 복원 실패");
+                    long spent = world.Skills.SpentEnhancementGold;
+                    Require(world.Skills.Resolve(false, rules, Time.unscaledTime + .01f, out SkillCard card) && card.IsFusion,
+                        "합체 확정 실패");
+                    Require(world.Gold == data.Gold && world.Skills.SpentEnhancementGold == spent
+                        && world.Skills.Rank(SkillId.FlameWall) == 1 && !world.Skills.IsActive(SkillId.FireArea)
+                        && !world.Skills.IsActive(SkillId.WindWall) && world.Skills.SlotSkill(1) == SkillId.FlameWall
+                        && world.Skills.SlotSkill(3) == SkillId.None
+                        && world.Skills.Enhancement(SkillId.FlameWall, false) == 0, "합체 환급/승계/슬롯 오류");
+                    Require(!world.Skills.Resolve(false, rules, Time.unscaledTime + .02f, out _), "합체 중복 반영");
+                });
+                Check(report, "electric-projectile-upgrade-is-independent-and-bounded", () =>
+                {
+                    Require(apply(CreateFusionChoice(rules, SkillId.ElectricOrb)), "전기 합체 준비 실패");
+                    Require(world.Skills.Resolve(false, rules, Time.unscaledTime + .01f, out _), "전기 합체 실패");
+                    Require(world.Skills.Enhance(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount, 1000, out int cost)
+                        && cost == 60 && world.Skills.ProjectileCount(SkillId.ElectricOrb) == 2,
+                        "투사체 강화 비용/개수 불일치");
+                    int limit = world.Skills.UpgradeLimit(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount);
+                    for (int i = 1; i < limit; i++)
+                        Require(world.Skills.Enhance(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount, int.MaxValue, out _), "투사체 성장 실패");
+                    Require(!world.Skills.Enhance(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount, int.MaxValue, out _)
+                        && !world.Skills.Enhance(SkillId.WaterBolt, false, int.MaxValue, out _), "상한/소모 원본 강화 허용");
+                });
+                Check(report, "fusion-choice-requires-both-material-ranks", () =>
+                {
+                    PlayerSaveDto data = CreateFusionChoice(rules, SkillId.FlameWall);
+                    Array.Find(data.Skills.Skills, state => state.Id == SkillId.WindWall).Rank = 4;
+                    AssertRejected(root, "fusion-condition", data, apply);
+                });
+                Check(report, "current-fusion-choice-flags-required", () =>
+                {
+                    PlayerSaveDto data = CreateFusionChoice(rules, SkillId.FlameWall);
+                    data.Skills.Selection.Fusion = null;
+                    AssertRejected(root, "fusion-flag", data, apply);
+                });
+                Check(report, "current-duplicate-slot-rejected", () =>
+                {
+                    PlayerSaveDto data = CreateFixture();
+                    data.Skills.Slots[1] = data.Skills.Slots[0];
+                    AssertRejected(root, "duplicate-slot", data, apply);
+                });
+                Check(report, "fusion-investment-and-auto-roundtrip", () =>
+                {
+                    PlayerSaveDto data = CreateFusionChoice(rules, SkillId.ElectricOrb);
+                    Require(apply(data) && world.Skills.Resolve(false, rules, Time.unscaledTime + .01f, out _), "합체 준비 실패");
+                    Require(world.Skills.Enhance(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount, 1000, out _), "투사체 투자 실패");
+                    data.Skills = world.Skills.Capture(rules, Time.unscaledTime);
+                    data.ElectricOrbAutomatic = true;
+                    PlayerSaveStore store = Write(root, "fusion-roundtrip", data);
+                    Require(store.TryLoad(apply, out _) && world.ElectricOrbAutomatic
+                        && world.Skills.ProjectileCount(SkillId.ElectricOrb) == 2
+                        && world.Skills.IsConsumed(SkillId.WaterBolt), "합체 저장 왕복 실패");
+                    Require(world.Skills.BeginRedistribution(rules, 100, out long refund) && refund == 120
+                        && !world.Skills.IsConsumed(SkillId.WaterBolt) && world.Skills.Rank(SkillId.ElectricOrb) == 0,
+                        "재분배 원장/합체 해제 실패");
+                });
             }
             finally
             {
@@ -300,7 +401,25 @@ namespace MallowSpellpack.Editor
             return report;
         }
 
-        public static PlayerSaveDto CreateFixture()
+        public static PlayerSaveDto CreateFixture() => CreateFixture(PlayerSaveDto.CurrentSchemaVersion);
+
+        private static PlayerSaveDto CreateFusionChoice(LevelUpRules rules, SkillId result)
+        {
+            PlayerSaveDto data = CreateFixture();
+            SkillDataDto definition = Array.Find(GameData.Current.Skills, skill => skill.Id == result);
+            Array.Find(data.Skills.Skills, state => state.Id == definition.MaterialA).Rank = 5;
+            Array.Find(data.Skills.Skills, state => state.Id == definition.MaterialB).Rank = 5;
+            data.Skills.Choosing = true;
+            data.Skills.SkillChoices = 10;
+            data.Skills.Selection = new CardStateDto
+            {
+                Gold = new bool[3], Fusion = new[] { true, true, true }, Skills = new[] { result, result, result },
+                Selected = 0, Rerolls = 1, Deletes = 1, Exclusions = 1, SelectionRemaining = 4
+            };
+            return data;
+        }
+
+        private static PlayerSaveDto CreateFixture(int version)
         {
             GameTablesDto game = GameData.Current;
             var inventory = new EquipmentInventory();
@@ -317,8 +436,17 @@ namespace MallowSpellpack.Editor
             skills.SkillChoices = 2;
             skills.SpentGold = 60;
             skills.Skills[0].DamageLevel = 2;
+            if (version < 3)
+                skills.Skills = Array.FindAll(skills.Skills,
+                    state => state.Id != SkillId.WindWall && state.Id != SkillId.ChainLightning);
+            if (version < 4)
+            {
+                skills.Skills = Array.FindAll(skills.Skills, state => !SkillProgression.IsFusionSkill(state.Id));
+                skills.Slots = null;
+            }
             return new PlayerSaveDto
             {
+                SchemaVersion = version,
                 ContentVersion = game.ContentVersion, Gold = 123, Experience = 400, Health = 37,
                 Stage = 2, StageKills = 4, TotalKills = 31, WaterAutomatic = true, FireAutomatic = true,
                 WaterCooldown = .5f, FireCooldown = 1.5f, Columns = 3, Rows = 3,
@@ -326,21 +454,35 @@ namespace MallowSpellpack.Editor
             };
         }
 
-        private static PlayerSaveDto CreateChoice(LevelUpRules rules)
+        private static PlayerSaveDto CreateChoice(LevelUpRules rules, int version = PlayerSaveDto.CurrentSchemaVersion)
         {
-            PlayerSaveDto data = CreateFixture();
+            PlayerSaveDto data = CreateFixture(version);
             var skills = new SkillProgression(rules, true);
             Require(skills.Begin(10000, rules, 100, out _), "카드 선택 시작 실패");
             Require(skills.Select(1, rules, 101), "선택 미리보기 실패");
             data.Skills = skills.Capture(rules, 101);
+            if (version < 3)
+            {
+                data.Skills.Skills = Array.FindAll(data.Skills.Skills,
+                    state => state.Id != SkillId.WindWall && state.Id != SkillId.ChainLightning);
+                for (int slot = 0; slot < data.Skills.Selection.Skills.Length; slot++)
+                    if (data.Skills.Selection.Skills[slot] == SkillId.WindWall
+                        || data.Skills.Selection.Skills[slot] == SkillId.ChainLightning)
+                        data.Skills.Selection.Skills[slot] = SkillId.WaterBolt;
+            }
+            if (version < 4)
+            {
+                data.Skills.Skills = Array.FindAll(data.Skills.Skills, state => !SkillProgression.IsFusionSkill(state.Id));
+                data.Skills.Slots = null;
+                data.Skills.Selection.Fusion = null;
+            }
             return data;
         }
 
         private static void AssertChoice(string root, string name, int version, LevelUpRules rules,
             Func<PlayerSaveDto, bool> apply, MallowPrototype world)
         {
-            PlayerSaveDto data = CreateChoice(rules);
-            data.SchemaVersion = version;
+            PlayerSaveDto data = CreateChoice(rules, version);
             PlayerSaveStore store = Write(root, name, data);
             Require(store.TryLoad(apply, out _) && world.CardSelectionOpen && world.Skills.Selected == 1
                 && world.Skills.RerollsRemaining == data.Skills.Selection.Rerolls, "선택 상태/도구 복원 실패");

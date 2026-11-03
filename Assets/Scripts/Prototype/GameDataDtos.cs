@@ -19,6 +19,46 @@ namespace MallowSpellpack
     }
 
     [Serializable]
+    public sealed class EnemyDefinitionDto
+    {
+        public string Id;
+        public string Name;
+        public string AttackId;
+        public float HealthMultiplier;
+        public float AttackMultiplier;
+        public float SpeedMultiplier;
+        public float GoldMultiplier;
+        public int Experience;
+        public float Scale;
+        public float Radius;
+        public float HopHeight;
+    }
+
+    [Serializable]
+    public sealed class EnemyAttackDto
+    {
+        public string Id;
+        public float TriggerRange;
+        public float Windup;
+        public float Flight;
+        public float Height;
+        public float HitRadius;
+        public float Recovery;
+    }
+
+    [Serializable]
+    public sealed class EnemySpawnDto
+    {
+        public string EnemyId;
+        public int FirstStage;
+        // 0은 마지막 스테이지 제한 없음이다.
+        public int LastStage;
+        public int Weight;
+        public int GroupMin;
+        public int GroupMax;
+    }
+
+    [Serializable]
     public sealed class SkillDataDto
     {
         public SkillId Id;
@@ -28,6 +68,16 @@ namespace MallowSpellpack
         public float Cooldown;
         public float Size;
         public float Range;
+        public float Duration;
+        public float HitInterval;
+        public int ChainTargets;
+        public float ChainRange;
+        public SkillId MaterialA;
+        public SkillId MaterialB;
+        public int RequiredRank;
+        public int ProjectileUpgradeLimit;
+        public int ProjectileUpgradeCost;
+        public float FanAngle;
     }
 
     [Serializable]
@@ -66,7 +116,7 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class GameTablesDto
     {
-        public int SchemaVersion = 1;
+        public int SchemaVersion = 2;
         public string ContentVersion;
         public string SourceHash;
         public int DrawPrice = 30;
@@ -74,6 +124,9 @@ namespace MallowSpellpack
         public bool RestoreBossBattle;
         public CharacterStatsDto Player;
         public EnemyDataDto Enemy = new EnemyDataDto();
+        public EnemyDefinitionDto[] Enemies;
+        public EnemyAttackDto[] EnemyAttacks;
+        public EnemySpawnDto[] EnemySpawns;
         public StageRules Stage = new StageRules();
         public LevelUpRules LevelUp = new LevelUpRules();
         public SkillDataDto[] Skills;
@@ -88,6 +141,7 @@ namespace MallowSpellpack
         public int Rank;
         public int DamageLevel;
         public int SizeLevel;
+        public int ProjectileLevel;
         public bool Excluded;
     }
 
@@ -102,6 +156,7 @@ namespace MallowSpellpack
         public bool Redistributing;
         public int RedistributionRemaining;
         public SkillStateDto[] Skills;
+        public SkillId[] Slots;
         public CardStateDto Selection;
     }
 
@@ -109,6 +164,7 @@ namespace MallowSpellpack
     public sealed class CardStateDto
     {
         public bool[] Gold;
+        public bool[] Fusion;
         public SkillId[] Skills;
         public int Selected = -1;
         public int Rerolls;
@@ -138,7 +194,7 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class PlayerSaveDto
     {
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 4;
         public int SchemaVersion = CurrentSchemaVersion;
         public string ContentVersion;
         public long SavedAtUtcTicks;
@@ -153,6 +209,10 @@ namespace MallowSpellpack
         public bool WaterAutomatic;
         public bool FireAutomatic;
         public bool EarthAutomatic;
+        public bool WindAutomatic;
+        public bool LightningAutomatic;
+        public bool FlameWallAutomatic;
+        public bool ElectricOrbAutomatic;
         public float WaterCooldown;
         public float FireCooldown;
         public float EarthCooldown;

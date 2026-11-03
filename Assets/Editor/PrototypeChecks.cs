@@ -98,6 +98,7 @@ namespace MallowSpellpack.Editor
         }
         static void ModelChecks()
         {
+            EnemyModelChecks();
             var bonus = new ElementValues { water = .5f };
             var resist = new ElementValues { water = .2f };
             Require(CombatRules.Damage(20, 2, Element.Water, bonus, resist) == 48, "속성 보너스와 저항 적용: 20×2×1.5×0.8=48");
@@ -395,8 +396,8 @@ namespace MallowSpellpack.Editor
                 yield return new WaitForSeconds(.3f);
                 Require(world.BoltRemaining > 0 && world.AreaRemaining > 0 && target.Health < hp,
                     "적 출현 시 자동 물방울·장판 실제 발동과 피해");
-                Require(boltButton.GetComponentInChildren<Text>().text.Contains("[자동]")
-                    && areaButton.GetComponentInChildren<Text>().text.Contains("[자동]"), "두 버튼 자동 상태 표시");
+                Require(world.transform.Find("PrototypeHUD/PortraitHUD/Automatic_WaterBolt").GetComponentInChildren<Text>().text.Contains("켜짐")
+                    && world.transform.Find("PrototypeHUD/PortraitHUD/Automatic_FireArea").GetComponentInChildren<Text>().text.Contains("켜짐"), "두 AUTO 버튼 자동 상태 표시");
                 float remaining = world.BoltRemaining;
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = boltPoint }.WithButton(MouseButton.Right));
                 yield return null;
@@ -515,18 +516,123 @@ namespace MallowSpellpack.Editor
             Require(near.HitCount == 2 && far.HitCount == 1, "관통 Bullet은 각 적에 한 번씩 피해");
             near.gameObject.SetActive(false); far.gameObject.SetActive(false);
             SlimeEnemy contact = world.SpawnEnemy(world.Player.transform.position + Vector3.up * 2, Element.Wind);
-            Require(!contact.TryContactAttack(world), "몸통박치기 범위 밖 피해 없음");
+            Require(!contact.TryContactAttack(world), "일반 적의 기존 접촉 피해 제거");
             contact.transform.position = world.Player.transform.position;
             hp = world.Player.Health;
-            Require(contact.TryContactAttack(world) && world.Player.Health == hp - contact.ContactDamage && world.Player.IsHurt,
-                "몸통박치기 피해와 플레이어 피격 상태");
+            EnemyAttackDto leap = System.Array.Find(GameData.Current.EnemyAttacks, item => item.Id == "slime_leap");
+            contact.Tick(world.Player.transform.position, leap.Windup + leap.Flight * .5f);
+            Require(world.Player.Health == hp && contact.ActionState == EnemyActionState.Airborne && contact.VisualHeight > .8f,
+                "공격 준비·높은 도약 중에는 접촉 피해 없음");
+            contact.Tick(world.Player.transform.position, leap.Flight * .5f + .001f);
+            int expectedDamage = CombatRules.Damage(contact.ContactDamage, 1, contact.Element,
+                new ElementValues(), new ElementValues(), world.Player.Defense);
+            Require(contact.ContactAttacks == 1 && world.Player.Health == hp - expectedDamage && world.Player.IsHurt,
+                "착지 순간 한 번 타격하고 플레이어 피격 반응 연결");
             hp = world.Player.Health;
-            Require(!contact.TryContactAttack(world) && !world.Player.ReceiveDamage(9, world) && world.Player.Health == hp,
-                "접촉 쿨다운·피격 보호로 프레임마다 중복 피해 방지");
+            contact.Tick(world.Player.transform.position, .01f);
+            Require(contact.ContactAttacks == 1 && !contact.TryContactAttack(world)
+                && !world.Player.ReceiveDamage(9, world) && world.Player.Health == hp,
+                "착지 후딜·피격 보호로 프레임마다 중복 피해 방지");
             contact.gameObject.SetActive(false);
+            EnemyVarietyChecks(world);
             world.Player.Tick(world, 1.1f);
             world.EnemyHealth = 32;
             world.enabled = true;
+        }
+
+        static void EnemyModelChecks()
+        {
+            GameTablesDto data = GameData.Current;
+            EnemyDefinitionDto basic = System.Array.Find(data.Enemies, item => item.Id == "slime");
+            EnemyDefinitionDto swarm = System.Array.Find(data.Enemies, item => item.Id == "swarm_slime");
+            EnemyDefinitionDto heavy = System.Array.Find(data.Enemies, item => item.Id == "heavy_slime");
+            Require(basic.Experience == 10 && swarm.Experience != basic.Experience && heavy.Experience != basic.Experience,
+                "일반 경험치 10·추가 종류별 개별 경험치 데이터");
+            EnemyStats normal = data.Stage.Stats(3, data.Enemy.Health, basic);
+            EnemyStats legacy = data.Stage.Stats(3, data.Enemy.Health, false);
+            Require(normal.Health == legacy.Health && normal.Attack == legacy.Attack && normal.Gold == legacy.Gold
+                && normal.Experience == 10, "기본 슬라임 성장식·반올림·보상 유지");
+            Require(data.Stage.Stats(30, data.Enemy.Health, heavy).Experience == heavy.Experience,
+                "종류별 경험치는 스테이지 성장 배율 없이 유지");
+            var invalid = JsonUtility.FromJson<GameTablesDto>(JsonUtility.ToJson(data));
+            invalid.EnemySpawns[0].EnemyId = "missing_enemy";
+            bool rejected = false;
+            try { GameData.Validate(invalid); } catch (System.InvalidOperationException) { rejected = true; }
+            Require(rejected, "없는 몬스터 참조를 가진 등장 행 거부");
+            invalid = JsonUtility.FromJson<GameTablesDto>(JsonUtility.ToJson(data));
+            invalid.EnemyAttacks[0].Flight = 0;
+            rejected = false;
+            try { GameData.Validate(invalid); } catch (System.InvalidOperationException) { rejected = true; }
+            Require(rejected, "0초 도약으로 발생할 상태 반복/나눗셈 오류를 가져오기에서 거부");
+        }
+
+        static void EnemyVarietyChecks(MallowPrototype world)
+        {
+            foreach (SlimeEnemy enemy in world.Enemies) enemy.gameObject.SetActive(false);
+            Vector2 start = (Vector2)world.Player.transform.position + Vector2.right * 2;
+            SlimeEnemy victim = world.SpawnEnemy(start, Element.Neutral, "heavy_slime");
+            // 같은 종류 풀을 모두 대여해 다음 교체가 반드시 victim 자체를 재사용하게 한다.
+            for (int i = 1; i < MallowPrototype.MaxEnemies; i++)
+                world.SpawnEnemy(new Vector2(100, 100), Element.Neutral, "heavy_slime");
+            int childCount = victim.transform.childCount;
+            ulong previousId = victim.SpawnId;
+            int kills = world.Kills, progress = world.StageKills, xp = world.Experience, gold = world.Gold;
+            int reward = victim.ExperienceReward, goldReward = victim.GoldReward;
+            SpellBolt orb = world.FireBolt(Vector2.right, Element.Lightning, 100000, int.MaxValue, 10, 1, 20, 1.1f);
+            orb.Tick(.1f);
+            victim.TakeDamage(int.MaxValue, world);
+            Require(world.Kills == kills + 1 && world.StageKills == progress + 1 && world.Experience == xp + reward
+                && world.Gold == gold + goldReward, "종류와 무관하게 개체당 처치 1·경험치/골드 1회 지급");
+            SlimeEnemy replacement = world.SpawnEnemy(orb.transform.position, Element.Fire, "heavy_slime");
+            Require(replacement == victim && replacement.SpawnId != previousId && replacement.Health == replacement.MaxHealth
+                && replacement.HitCount == 0 && replacement.ContactAttacks == 0 && replacement.transform.childCount == childCount,
+                "풀 재사용 시 새 등장 ID·HP/공격/시각 상태 초기화");
+            orb.Tick(.001f);
+            Require(replacement.HitCount == 1, "장수 전기 투사체가 재사용된 새 적을 이전 적과 구분해 타격");
+            orb.Despawn();
+            foreach (SlimeEnemy enemy in world.Enemies) enemy.gameObject.SetActive(false);
+            SlimeEnemy miss = world.SpawnEnemy(world.Player.transform.position, Element.Neutral);
+            EnemyAttackDto attack = System.Array.Find(GameData.Current.EnemyAttacks, item => item.Id == "slime_leap");
+            Vector3 playerStart = world.Player.transform.position;
+            miss.Tick(playerStart, attack.Windup + attack.Flight * .5f);
+            world.Player.transform.position += Vector3.right * 3;
+            miss.Tick(world.Player.transform.position, attack.Flight * .5f + .001f);
+            Require(miss.ContactAttacks == 0 && Vector2.Distance(miss.transform.position, playerStart) < .01f,
+                "도약 목표 고정·플레이어가 착지 범위를 벗어나면 빗나감");
+            world.Player.transform.position = playerStart;
+            miss.gameObject.SetActive(false);
+            BossLeapChecks(world);
+        }
+
+        static void BossLeapChecks(MallowPrototype world)
+        {
+            world.Player.Tick(world, 1.1f);
+            world.Player.RestoreHealth(world.Player.MaxHealth);
+            var probe = new GameObject("BossLeapCheck");
+            try
+            {
+                SlimeEnemy boss = probe.AddComponent<SlimeEnemy>();
+                EnemyDefinitionDto basic = System.Array.Find(GameData.Current.Enemies, item => item.Id == "slime");
+                EnemyAttackDto attack = System.Array.Find(GameData.Current.EnemyAttacks, item => item.Id == basic.AttackId);
+                probe.transform.position = world.Player.transform.position;
+                boss.Initialize(world, Element.Neutral, 1000, 0, true, 0, 0, null, attack, ulong.MaxValue);
+                boss.ContactDamage = 1;
+                int hp = world.Player.Health;
+                boss.Tick(world.Player.transform.position, attack.Windup + attack.Flight * .5f);
+                Require(boss.ActionState == EnemyActionState.Airborne && boss.VisualHeight > .8f
+                    && world.Player.Health == hp && !boss.TryContactAttack(world),
+                    "보스도 공유 준비/도약 모션·공중 접촉 무피해");
+                boss.Tick(world.Player.transform.position, attack.Flight * .5f + .001f);
+                Require(boss.ActionState == EnemyActionState.Recovery && boss.ContactAttacks == 1
+                    && world.Player.Health == hp - 1 && !boss.TryContactAttack(world),
+                    "보스 착지 1회 타격·기존 접촉 피해 중복 없음");
+                boss.Tick(world.Player.transform.position, .01f);
+                Require(boss.ContactAttacks == 1, "보스 착지 후딜 중 재타격 없음");
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(probe);
+            }
         }
         static void Finish(bool success, string detail)
         {

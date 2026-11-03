@@ -11,13 +11,14 @@ namespace MallowSpellpack
         float speed, life, hitRadius;
         int damageAttack, pierces;
         float power;
+        float dischargeRadius, visualSize;
         Element element;
         ElementValues bonus;
-        SpriteRenderer glow, core;
+        SpriteRenderer glow, core, electricAura;
         bool flying;
-        readonly System.Collections.Generic.HashSet<SlimeEnemy> hit = new System.Collections.Generic.HashSet<SlimeEnemy>();
+        readonly System.Collections.Generic.HashSet<ulong> hit = new System.Collections.Generic.HashSet<ulong>();
         public void Initialize(MallowPrototype owner, Vector2 heading, Element attribute, float multiplier, int penetration,
-            float velocity, float sizeMultiplier = 1, float maximumDistance = 0)
+            float velocity, float sizeMultiplier = 1, float maximumDistance = 0, float electricRadius = 0)
         {
             world = owner;
             direction = heading.normalized;
@@ -27,6 +28,8 @@ namespace MallowSpellpack
             speed = velocity;
             life = maximumDistance > 0 ? maximumDistance / Mathf.Max(.01f, speed) : Lifetime;
             hit.Clear();
+            dischargeRadius = electricRadius;
+            visualSize = sizeMultiplier;
             flying = true;
             hitRadius = HitRadius * Mathf.Max(.1f, sizeMultiplier);
             damageAttack = world.Player.Attack;
@@ -37,6 +40,18 @@ namespace MallowSpellpack
                 core = world.Visuals.Shape("Core", transform, Vector3.zero, new Vector2(.13f, .13f), Color.white, 31);
             }
             glow.color = PrototypeVisuals.ElementColor(element);
+            if (dischargeRadius > 0)
+            {
+                glow.color = new Color(.18f, .68f, 1f);
+                if (electricAura == null)
+                    electricAura = world.Visuals.Shape("ElectricAura", transform, Vector3.zero, Vector2.one,
+                        new Color(.15f, .65f, 1, .1f), 29);
+            }
+            if (electricAura != null)
+            {
+                electricAura.gameObject.SetActive(dischargeRadius > 0);
+                electricAura.transform.localScale = Vector2.one * dischargeRadius * 2;
+            }
             glow.transform.localScale = Vector2.one * (.33f * sizeMultiplier);
             core.transform.localScale = Vector2.one * (.13f * sizeMultiplier);
         }
@@ -55,6 +70,31 @@ namespace MallowSpellpack
             Vector2 from = transform.position;
             Vector2 to = from + direction * (speed * Mathf.Min(delta, life));
             transform.position = to;
+            if (dischargeRadius > 0)
+            {
+                Vector2 segment = to - from;
+                float square = segment.sqrMagnitude;
+                foreach (SlimeEnemy enemy in world.Enemies)
+                {
+                    if (world.CombatPaused)
+                        break;
+                    if (enemy == null || !enemy.Alive || hit.Contains(enemy.SpawnId))
+                        continue;
+                    Vector2 target = enemy.transform.position;
+                    float t = square > .000001f ? Mathf.Clamp01(Vector2.Dot(target - from, segment) / square) : 0;
+                    Vector2 closest = from + segment * t;
+                    float radius = dischargeRadius + enemy.Radius;
+                    if ((target - closest).sqrMagnitude > radius * radius)
+                        continue;
+                    hit.Add(enemy.SpawnId);
+                    world.ShowElectricDischarge(closest, target, visualSize);
+                    enemy.TakeDamage(CombatRules.Damage(damageAttack, power, element, bonus, enemy.Resistance), world);
+                }
+                life -= delta;
+                if (life <= 0)
+                    Recycle();
+                return;
+            }
             // 선분-원 교차를 가까운 순서로 처리하여 빠른 탄환과 관통을 판정한다.
             while (flying && !world.CombatPaused)
             {
@@ -65,7 +105,7 @@ namespace MallowSpellpack
                 Vector2 heading = length > 0 ? segment / length : Vector2.zero;
                 foreach (SlimeEnemy enemy in world.Enemies)
                 {
-                    if (enemy == null || !enemy.Alive || hit.Contains(enemy))
+                    if (enemy == null || !enemy.Alive || hit.Contains(enemy.SpawnId))
                         continue;
                     Vector2 offset = (Vector2)enemy.transform.position - from;
                     float radius = enemy.Radius + hitRadius;
@@ -82,7 +122,7 @@ namespace MallowSpellpack
                 }
                 if (nearest == null)
                     break;
-                hit.Add(nearest);
+                hit.Add(nearest.SpawnId);
                 nearest.TakeDamage(CombatRules.Damage(damageAttack, power, element, bonus, nearest.Resistance), world);
                 if (pierces-- <= 0)
                 {

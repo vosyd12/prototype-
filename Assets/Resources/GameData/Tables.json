@@ -1,7 +1,7 @@
 {
-    "SchemaVersion": 1,
-    "ContentVersion": "2026-11-01.1",
-    "SourceHash": "9b599f8a90abd14ad89f90eb7112eaca461925e30a57c3ace4ec52f82b02df6f",
+    "SchemaVersion": 2,
+    "ContentVersion": "2026-11-03.3",
+    "SourceHash": "ddea2dcc5d40875e97d1dbadd3e3f0ebae537271c013df676be35a73957a9295",
     "DrawPrice": 30,
     "HealOnHealthUpgrade": true,
     "RestoreBossBattle": false,
@@ -15,6 +15,102 @@
         "Speed": 1.100000023841858,
         "SpawnInterval": 1.2000000476837159
     },
+    "Enemies": [
+        {
+            "Id": "slime",
+            "Name": "일반 슬라임",
+            "AttackId": "slime_leap",
+            "HealthMultiplier": 1.0,
+            "AttackMultiplier": 1.0,
+            "SpeedMultiplier": 1.0,
+            "GoldMultiplier": 1.0,
+            "Experience": 10,
+            "Scale": 1.0,
+            "Radius": 0.3799999952316284,
+            "HopHeight": 0.44999998807907107
+        },
+        {
+            "Id": "swarm_slime",
+            "Name": "군집 슬라임",
+            "AttackId": "swarm_leap",
+            "HealthMultiplier": 0.44999998807907107,
+            "AttackMultiplier": 0.6499999761581421,
+            "SpeedMultiplier": 1.4500000476837159,
+            "GoldMultiplier": 0.5,
+            "Experience": 6,
+            "Scale": 0.6800000071525574,
+            "Radius": 0.25999999046325686,
+            "HopHeight": 0.3499999940395355
+        },
+        {
+            "Id": "heavy_slime",
+            "Name": "대형 슬라임",
+            "AttackId": "heavy_leap",
+            "HealthMultiplier": 3.0,
+            "AttackMultiplier": 1.5,
+            "SpeedMultiplier": 0.6499999761581421,
+            "GoldMultiplier": 2.0,
+            "Experience": 25,
+            "Scale": 1.5,
+            "Radius": 0.5699999928474426,
+            "HopHeight": 0.4000000059604645
+        }
+    ],
+    "EnemyAttacks": [
+        {
+            "Id": "slime_leap",
+            "TriggerRange": 1.0499999523162842,
+            "Windup": 0.2800000011920929,
+            "Flight": 0.41999998688697817,
+            "Height": 1.0499999523162842,
+            "HitRadius": 0.47999998927116396,
+            "Recovery": 0.44999998807907107
+        },
+        {
+            "Id": "swarm_leap",
+            "TriggerRange": 0.8500000238418579,
+            "Windup": 0.20000000298023225,
+            "Flight": 0.3199999928474426,
+            "Height": 0.800000011920929,
+            "HitRadius": 0.3400000035762787,
+            "Recovery": 0.3799999952316284
+        },
+        {
+            "Id": "heavy_leap",
+            "TriggerRange": 1.2999999523162842,
+            "Windup": 0.5,
+            "Flight": 0.6000000238418579,
+            "Height": 1.4500000476837159,
+            "HitRadius": 0.7200000286102295,
+            "Recovery": 0.75
+        }
+    ],
+    "EnemySpawns": [
+        {
+            "EnemyId": "slime",
+            "FirstStage": 1,
+            "LastStage": 0,
+            "Weight": 60,
+            "GroupMin": 1,
+            "GroupMax": 1
+        },
+        {
+            "EnemyId": "swarm_slime",
+            "FirstStage": 1,
+            "LastStage": 0,
+            "Weight": 25,
+            "GroupMin": 2,
+            "GroupMax": 3
+        },
+        {
+            "EnemyId": "heavy_slime",
+            "FirstStage": 1,
+            "LastStage": 0,
+            "Weight": 15,
+            "GroupMin": 1,
+            "GroupMax": 1
+        }
+    ],
     "Stage": {
         "FirstBossKills": 30,
         "KillsPerStage": 1,
@@ -57,7 +153,17 @@
             "Power": 2.0,
             "Cooldown": 2.0,
             "Size": 1.0,
-            "Range": 17.600000381469728
+            "Range": 17.600000381469728,
+            "Duration": 0.0,
+            "HitInterval": 0.0,
+            "ChainTargets": 0,
+            "ChainRange": 0.0,
+            "MaterialA": 0,
+            "MaterialB": 0,
+            "RequiredRank": 0,
+            "ProjectileUpgradeLimit": 0,
+            "ProjectileUpgradeCost": 0,
+            "FanAngle": 0.0
         },
         {
             "Id": 1,
@@ -66,7 +172,17 @@
             "Power": 2.5,
             "Cooldown": 4.0,
             "Size": 1.7999999523162842,
-            "Range": 7.0
+            "Range": 7.0,
+            "Duration": 0.0,
+            "HitInterval": 0.0,
+            "ChainTargets": 0,
+            "ChainRange": 0.0,
+            "MaterialA": 0,
+            "MaterialB": 0,
+            "RequiredRank": 0,
+            "ProjectileUpgradeLimit": 0,
+            "ProjectileUpgradeCost": 0,
+            "FanAngle": 0.0
         },
         {
             "Id": 2,
@@ -75,7 +191,93 @@
             "Power": 1.7999999523162842,
             "Cooldown": 4.0,
             "Size": 4.0,
-            "Range": 2.799999952316284
+            "Range": 2.799999952316284,
+            "Duration": 0.0,
+            "HitInterval": 0.0,
+            "ChainTargets": 0,
+            "ChainRange": 0.0,
+            "MaterialA": 0,
+            "MaterialB": 0,
+            "RequiredRank": 0,
+            "ProjectileUpgradeLimit": 0,
+            "ProjectileUpgradeCost": 0,
+            "FanAngle": 0.0
+        },
+        {
+            "Id": 3,
+            "Name": "바람 벽",
+            "Element": 4,
+            "Power": 0.6499999761581421,
+            "Cooldown": 5.0,
+            "Size": 1.600000023841858,
+            "Range": 0.550000011920929,
+            "Duration": 3.0,
+            "HitInterval": 0.5,
+            "ChainTargets": 0,
+            "ChainRange": 0.0,
+            "MaterialA": 0,
+            "MaterialB": 0,
+            "RequiredRank": 0,
+            "ProjectileUpgradeLimit": 0,
+            "ProjectileUpgradeCost": 0,
+            "FanAngle": 0.0
+        },
+        {
+            "Id": 4,
+            "Name": "연쇄 번개",
+            "Element": 3,
+            "Power": 1.399999976158142,
+            "Cooldown": 4.0,
+            "Size": 1.0,
+            "Range": 6.0,
+            "Duration": 0.0,
+            "HitInterval": 0.0,
+            "ChainTargets": 4,
+            "ChainRange": 3.200000047683716,
+            "MaterialA": 0,
+            "MaterialB": 0,
+            "RequiredRank": 0,
+            "ProjectileUpgradeLimit": 0,
+            "ProjectileUpgradeCost": 0,
+            "FanAngle": 0.0
+        },
+        {
+            "Id": 5,
+            "Name": "화염 장벽",
+            "Element": 2,
+            "Power": 1.2000000476837159,
+            "Cooldown": 5.0,
+            "Size": 1.7999999523162842,
+            "Range": 0.6000000238418579,
+            "Duration": 3.0,
+            "HitInterval": 0.5,
+            "ChainTargets": 0,
+            "ChainRange": 0.0,
+            "MaterialA": 1,
+            "MaterialB": 3,
+            "RequiredRank": 5,
+            "ProjectileUpgradeLimit": 0,
+            "ProjectileUpgradeCost": 0,
+            "FanAngle": 0.0
+        },
+        {
+            "Id": 6,
+            "Name": "전기 물방울",
+            "Element": 3,
+            "Power": 2.0,
+            "Cooldown": 3.0,
+            "Size": 1.0,
+            "Range": 17.600000381469728,
+            "Duration": 0.0,
+            "HitInterval": 0.0,
+            "ChainTargets": 0,
+            "ChainRange": 1.100000023841858,
+            "MaterialA": 0,
+            "MaterialB": 4,
+            "RequiredRank": 5,
+            "ProjectileUpgradeLimit": 4,
+            "ProjectileUpgradeCost": 60,
+            "FanAngle": 50.0
         }
     ],
     "Equipment": [

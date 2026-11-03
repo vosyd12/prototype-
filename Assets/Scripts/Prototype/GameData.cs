@@ -62,7 +62,7 @@ namespace MallowSpellpack
 
         public static void Validate(GameTablesDto data)
         {
-            Require(data != null && data.SchemaVersion == 1, "SchemaVersion은 1이어야 합니다.");
+            Require(data != null && data.SchemaVersion == 2, "게임 수치 SchemaVersion은 2여야 합니다.");
             Require(!string.IsNullOrWhiteSpace(data.ContentVersion), "ContentVersion이 필요합니다.");
             Require(data.Player.Attack > 0 && data.Player.MaxHealth > 0 && data.Player.Defense >= 0, "Player 기본 능력치가 올바르지 않습니다.");
             Require(data.Enemy != null && data.Enemy.Health > 0 && Positive(data.Enemy.Speed) && Positive(data.Enemy.SpawnInterval), "Enemy 수치가 올바르지 않습니다.");
@@ -75,13 +75,41 @@ namespace MallowSpellpack
                 && NonNegative(data.LevelUp.ExperienceCorrection) && Positive(data.LevelUp.CardEntranceDuration)
                 && data.LevelUp.DeletesPerChoice >= 0 && data.LevelUp.ExclusionsPerChoice >= 0, "LevelUp 설정이 올바르지 않습니다.");
             Require(data.DrawPrice > 0, "DrawPrice는 양수여야 합니다.");
-            Require(data.Skills != null && data.Skills.Length == 3, "Skills에는 현재 스킬 3종이 필요합니다.");
+            ValidateEnemies(data);
+            Require(data.Skills != null && data.Skills.Length == 7, "Skills에는 기본 5종과 합체 2종이 필요합니다.");
             var skillIds = new HashSet<SkillId>();
             foreach (SkillDataDto skill in data.Skills)
             {
-                Require(skill != null && Enum.IsDefined(typeof(SkillId), skill.Id) && skillIds.Add(skill.Id), "Skills ID 누락 또는 중복입니다.");
+                Require(skill != null && skill.Id != SkillId.None && Enum.IsDefined(typeof(SkillId), skill.Id) && skillIds.Add(skill.Id), "Skills ID 누락 또는 중복입니다.");
                 Require(!string.IsNullOrWhiteSpace(skill.Name) && Enum.IsDefined(typeof(Element), skill.Element)
                     && Positive(skill.Power) && Positive(skill.Cooldown) && Positive(skill.Size) && Positive(skill.Range), "Skills 수치가 올바르지 않습니다.");
+                if (skill.Id == SkillId.WindWall || skill.Id == SkillId.FlameWall)
+                {
+                    Require(skill.Element == (skill.Id == SkillId.WindWall ? Element.Wind : Element.Fire)
+                        && Positive(skill.Duration) && Positive(skill.HitInterval)
+                        && skill.HitInterval <= skill.Duration && skill.Duration <= skill.Cooldown
+                        && skill.Range < skill.Size, "바람 벽의 지속/타격 간격/두께가 올바르지 않습니다.");
+                }
+                if (SkillProgression.IsFusionSkill(skill.Id))
+                {
+                    Require((int)skill.MaterialA >= 0 && (int)skill.MaterialA < 5
+                        && (int)skill.MaterialB >= 0 && (int)skill.MaterialB < 5 && skill.MaterialA != skill.MaterialB
+                        && skill.RequiredRank == LevelUpRules.MaxRank, "합체 재료/요구 단계가 올바르지 않습니다.");
+                    Require(skill.Id == SkillId.FlameWall
+                        ? skill.MaterialA == SkillId.FireArea && skill.MaterialB == SkillId.WindWall
+                        : skill.MaterialA == SkillId.WaterBolt && skill.MaterialB == SkillId.ChainLightning,
+                        "승인된 합체 조합과 일치하지 않습니다.");
+                }
+                if (skill.Id == SkillId.ElectricOrb)
+                    Require(skill.Element == Element.Lightning && Positive(skill.ChainRange)
+                        && skill.ProjectileUpgradeLimit >= 1 && skill.ProjectileUpgradeLimit <= 8
+                        && skill.ProjectileUpgradeCost > 0 && Positive(skill.FanAngle) && skill.FanAngle <= 120,
+                        "전기 물방울의 방전/투사체 강화 수치가 올바르지 않습니다.");
+                if (skill.Id == SkillId.ChainLightning)
+                {
+                    Require(skill.Element == Element.Lightning && skill.ChainTargets >= 1 && skill.ChainTargets <= 40
+                        && Positive(skill.ChainRange), "연쇄 번개의 대상 수/전이 거리가 올바르지 않습니다.");
+                }
             }
 
             Require(data.Equipment != null && data.Equipment.Length > 0, "Equipment가 필요합니다.");
@@ -108,6 +136,59 @@ namespace MallowSpellpack
                 Require(!string.IsNullOrWhiteSpace(upgrade.Name) && upgrade.BaseCost > 0 && upgrade.CostIncrement >= 0
                     && upgrade.Increase > 0 && upgrade.MaximumLevel >= 0, "Upgrades 수치가 올바르지 않습니다.");
             }
+        }
+
+        private static void ValidateEnemies(GameTablesDto data)
+        {
+            Require(data.Enemies != null && data.Enemies.Length >= 3 && data.Enemies.Length <= 16,
+                "Enemies에는 일반/군집/대형을 포함한 3~16개 정의가 필요합니다.");
+            Require(data.EnemyAttacks != null && data.EnemyAttacks.Length > 0, "EnemyAttacks가 필요합니다.");
+            var attacks = new Dictionary<string, EnemyAttackDto>(StringComparer.Ordinal);
+            foreach (EnemyAttackDto attack in data.EnemyAttacks)
+            {
+                Require(attack != null && ValidId(attack.Id) && !attacks.ContainsKey(attack.Id), "EnemyAttacks ID 오류/중복입니다.");
+                Require(Positive(attack.TriggerRange) && Positive(attack.Windup) && Positive(attack.Flight)
+                    && Positive(attack.Height) && Positive(attack.HitRadius) && Positive(attack.Recovery)
+                    && attack.Windup >= .05f && attack.Flight >= .05f && attack.Recovery >= .05f,
+                    "EnemyAttacks 거리/높이/시간이 올바르지 않습니다.");
+                attacks.Add(attack.Id, attack);
+            }
+            var definitions = new Dictionary<string, EnemyDefinitionDto>(StringComparer.Ordinal);
+            foreach (EnemyDefinitionDto enemy in data.Enemies)
+            {
+                Require(enemy != null && ValidId(enemy.Id) && enemy.Id != "boss" && !definitions.ContainsKey(enemy.Id)
+                    && !string.IsNullOrWhiteSpace(enemy.Name), "Enemies ID/이름 오류 또는 중복입니다.");
+                Require(enemy.AttackId != null && attacks.ContainsKey(enemy.AttackId), "Enemies AttackId 참조가 없습니다.");
+                Require(Positive(enemy.HealthMultiplier) && Positive(enemy.AttackMultiplier)
+                    && Positive(enemy.SpeedMultiplier) && NonNegative(enemy.GoldMultiplier) && enemy.Experience > 0
+                    && Positive(enemy.Scale) && enemy.Scale <= 3 && Positive(enemy.Radius)
+                    && Positive(enemy.HopHeight) && attacks[enemy.AttackId].Height > enemy.HopHeight * enemy.Scale,
+                    "Enemies 능력치/크기/일반 점프와 공격 높이가 올바르지 않습니다.");
+                definitions.Add(enemy.Id, enemy);
+            }
+            foreach (string id in new[] { "slime", "swarm_slime", "heavy_slime" })
+                Require(definitions.ContainsKey(id), "기본 몬스터 ID가 없습니다: " + id);
+            EnemyDefinitionDto basic = definitions["slime"];
+            Require(basic.Experience == StageRules.SlimeExperience && basic.HealthMultiplier == 1
+                && basic.AttackMultiplier == 1 && basic.SpeedMultiplier == 1 && basic.GoldMultiplier == 1,
+                "일반 slime은 기존 기준 배율 1·경험치 10을 유지해야 합니다.");
+            Require(data.EnemySpawns != null && data.EnemySpawns.Length > 0 && data.EnemySpawns.Length <= 128,
+                "EnemySpawns에 1~128개 등장 규칙이 필요합니다.");
+            var spawned = new HashSet<string>();
+            bool fallback = false;
+            foreach (EnemySpawnDto spawn in data.EnemySpawns)
+            {
+                Require(spawn != null && spawn.EnemyId != null && definitions.ContainsKey(spawn.EnemyId)
+                    && spawn.FirstStage >= 1 && (spawn.LastStage == 0 || spawn.LastStage >= spawn.FirstStage)
+                    && spawn.Weight > 0 && spawn.Weight <= 10000 && spawn.GroupMin >= 1
+                    && spawn.GroupMax >= spawn.GroupMin && spawn.GroupMax <= MallowPrototype.MaxEnemies,
+                    "EnemySpawns ID/스테이지/비중/군집 수가 올바르지 않습니다.");
+                spawned.Add(spawn.EnemyId);
+                fallback |= spawn.EnemyId == "slime" && spawn.FirstStage == 1 && spawn.LastStage == 0;
+            }
+            Require(fallback, "일반 slime은 모든 스테이지에서 등장 가능한 기본 행이 필요합니다.");
+            foreach (string id in definitions.Keys)
+                Require(spawned.Contains(id), "등장 규칙 없는 몬스터입니다: " + id);
         }
 
         private static bool Positive(double value) => !double.IsNaN(value) && !double.IsInfinity(value) && value > 0;

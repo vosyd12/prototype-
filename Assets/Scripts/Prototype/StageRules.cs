@@ -47,6 +47,16 @@ namespace MallowSpellpack
                 Count(normal.Experience * Math.Max(1, BossRewardMultiplier)));
         }
 
+        public EnemyStats Stats(int stage, int baseHealth, EnemyDefinitionDto definition)
+        {
+            double steps = Math.Max(0, stage - 1);
+            return new EnemyStats(
+                Count(Math.Max(1, baseHealth) * definition.HealthMultiplier * (1 + Math.Max(0, HealthGrowth) * steps)),
+                Count(Math.Max(1, EnemyAttack) * definition.AttackMultiplier * (1 + Math.Max(0, AttackGrowth) * steps)),
+                Count(Math.Max(0, EnemyGold) * definition.GoldMultiplier * (1 + Math.Max(0, RewardGrowth) * steps)),
+                definition.Experience);
+        }
+
         // 기존 int 기반 전투·자원 형식을 유지하며 장기 진행 시 넘침을 막는다.
         static int Count(double value) => (int)Math.Min(int.MaxValue, Math.Max(0, Math.Ceiling(value)));
         public static int Add(int current, int amount) => (int)Math.Min(int.MaxValue, (long)current + Math.Max(0, amount));

@@ -9,6 +9,7 @@ namespace MallowSpellpack
         MallowPrototype world;
         Canvas canvas;
         Font font;
+        Font levelFont;
         RectTransform viewport;
         GameObject modal;
         Text levelText, resetText, timerText, previewText, titleText, confirmText;
@@ -39,6 +40,13 @@ namespace MallowSpellpack
             resetButton = Button("Redistribute", viewport, new Vector2(.5f, 0), new Vector2(222, 466), new Vector2(72, 76),
                 () => world.OpenRedistributionMenu(), out resetText);
             resetText.fontSize = levelText.fontSize = 16;
+            levelFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "Arial" }, 20);
+            if (levelFont != null)
+                levelText.font = levelFont;
+            levelText.text = "LEVEL\nUP";
+            levelText.fontSize = 18;
+            levelText.fontStyle = FontStyle.Bold;
+            levelText.lineSpacing = .95f;
 
             var shade = Rect("CardModal", viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             shade.gameObject.AddComponent<Image>().color = new Color(.04f, .10f, .18f, .86f);
@@ -134,10 +142,11 @@ namespace MallowSpellpack
             LevelUpRules rules = world.LevelBalance;
             levelButton.gameObject.SetActive(!world.InventoryOpen);
             resetButton.gameObject.SetActive(!world.InventoryOpen);
-            levelText.text = "<size=30><b>↑</b></size>\n레벨업";
             levelButton.interactable = world.CanLevelUp;
             levelButton.GetComponent<Image>().color = levelButton.interactable ? Blue : new Color(.87f, .91f, .95f);
-            levelText.color = levelButton.interactable ? Color.white : PrototypeUi.Muted;
+            levelText.color = levelButton.interactable ? new Color(1, .93f, .7f) : PrototypeUi.Muted;
+            levelButton.GetComponent<Outline>().effectColor = levelButton.interactable
+                ? new Color(.72f, .51f, .16f) : PrototypeUi.ButtonBorder;
             resetText.text = "<size=30>↺</size>\n재분배";
             resetButton.interactable = !world.CombatPaused && !world.InventoryOpen;
             modal.SetActive(progress.Choosing);
@@ -154,15 +163,18 @@ namespace MallowSpellpack
             float eased = Mathf.SmoothStep(0, 1, t);
             for (int i = 0; i < cards.Length; i++)
             {
+                bool fusion = progress.Cards[i].IsFusion;
                 var rect = cards[i].GetComponent<RectTransform>();
                 rect.anchoredPosition = new Vector2((i - 1) * 160, 72);
-                rect.localScale = Vector3.one * Mathf.Lerp(.12f, 1f, eased);
-                rect.localRotation = Quaternion.Euler(0, 0, Mathf.Lerp(360f * (i == 1 ? -1 : 1), 0, eased));
+                rect.localScale = Vector3.one * Mathf.Lerp(.12f, 1f, eased) * (fusion ? 1 + Mathf.Sin(t * Mathf.PI) * .08f : 1);
+                rect.localRotation = Quaternion.Euler(0, 0, Mathf.Lerp((fusion ? 720f : 360f) * (i == 1 ? -1 : 1), 0, eased));
                 cards[i].interactable = inputAllowed;
-                cards[i].GetComponent<Image>().color = progress.Selected == i ? new Color(.65f, .88f, 1f) : Color.white;
+                cards[i].GetComponent<Image>().color = progress.Selected == i ? new Color(.65f, .88f, 1f)
+                    : fusion ? new Color(1, .95f, .77f) : Color.white;
                 var outline = cards[i].GetComponent<Outline>();
-                outline.effectColor = progress.Selected == i ? Blue : PrototypeUi.ButtonBorder;
-                outline.effectDistance = progress.Selected == i ? new Vector2(4, -4) : new Vector2(2.5f, -2.5f);
+                outline.effectColor = progress.Selected == i ? Blue : fusion ? new Color(.9f, .53f, .07f) : PrototypeUi.ButtonBorder;
+                float border = fusion ? 5 + Mathf.Sin(now * 7) : progress.Selected == i ? 4 : 2.5f;
+                outline.effectDistance = new Vector2(border, -border);
             }
             if (contentVersion != progress.Version)
             {
@@ -173,7 +185,8 @@ namespace MallowSpellpack
             previewText.text = progress.Selected < 0 ? "카드를 눌러 강화 내용을 확인하세요"
                 : "<b>선택: " + CardSummary(progress.Cards[progress.Selected]) + "</b>\n확정을 눌러 적용하세요";
             confirmButton.interactable = inputAllowed && progress.Selected >= 0;
-            confirmText.text = progress.Selected < 0 ? "카드를 선택하세요" : progress.Cards[progress.Selected].IsGold ? "골드 받기" : "이 스킬로 강화";
+            confirmText.text = progress.Selected < 0 ? "카드를 선택하세요" : progress.Cards[progress.Selected].IsGold ? "골드 받기"
+                : progress.Cards[progress.Selected].IsFusion ? "합체 확정" : "이 스킬로 강화";
             confirmButton.GetComponent<Image>().color = confirmButton.interactable ? Blue : new Color(.88f, .91f, .95f);
             confirmText.color = confirmButton.interactable ? Color.white : PrototypeUi.Muted;
             rerollText.text = $"<b>재추첨</b>\n{progress.RerollsRemaining}회 남음";
@@ -185,16 +198,26 @@ namespace MallowSpellpack
             excludeButton.interactable = inputAllowed && skillSelected && progress.ExclusionsRemaining > 0;
         }
         string CardSummary(SkillCard card) => card.IsGold ? $"골드 +{world.LevelBalance.FallbackGold}"
+            : card.IsFusion ? "합체 · " + world.Skills.Definitions[card.Skill].Name
             : $"{world.Skills.Definitions[card.Skill].Name} Lv.{world.Skills.Rank(card.Skill)} → Lv.{world.Skills.Rank(card.Skill) + 1}";
         string CardDescription(SkillCard card)
         {
             if (card.IsGold)
                 return $"<b>골드</b>\n\n<size=30><b>+{world.LevelBalance.FallbackGold:N0}</b></size>\n\n보유 골드에\n즉시 더합니다";
+            if (card.IsFusion)
+            {
+                FusionRecipe recipe = world.Skills.Recipe(card.Skill);
+                string effect = card.Skill == SkillId.FlameWall ? "주변을 두르는\n회전 화염" : "관통 물방울\n주변 번개 방출";
+                return $"<color=#985900><b>FUSION · 합체</b></color>\n\n<b>{world.Skills.Definitions[card.Skill].Name}</b>\n\n"
+                    + $"{world.Skills.Definitions[recipe.FirstSkill].Name}\n+ {world.Skills.Definitions[recipe.SecondSkill].Name}\n\n{effect}\n\n<size=14>원본 2종 → 합체기 1종\n골드 환급·승계 없음</size>";
+            }
             int rank = world.Skills.Rank(card.Skill);
             float basePower = world.BaseSkillPower(card.Skill) * world.Skills.DamageMultiplier(card.Skill);
             float from = rank > 0 ? basePower * world.LevelBalance.Multiplier(rank) : 0;
             float to = basePower * world.LevelBalance.Multiplier(rank + 1);
-            return $"<size=20><b>{world.Skills.Definitions[card.Skill].Name}</b></size>\n{(rank == 0 ? "신규 획득" : $"Lv.{rank} → Lv.{rank + 1}")}\n\n공격력 계수\n{from * 100:0.#}% →\n<size=27><b>{to * 100:0.#}%</b></size>\n<color=#205FA3>+{(to - from) * 100:0.#}%p</color>\n\n<size=16>최대 Lv.{LevelUpRules.MaxRank}</size>";
+            string powerLabel = card.Skill == SkillId.WindWall ? "타격당 계수"
+                : card.Skill == SkillId.ChainLightning ? "대상당 계수" : "공격력 계수";
+            return $"<size=20><b>{world.Skills.Definitions[card.Skill].Name}</b></size>\n{(rank == 0 ? "신규 획득" : $"Lv.{rank} → Lv.{rank + 1}")}\n\n{powerLabel}\n{from * 100:0.#}% →\n<size=27><b>{to * 100:0.#}%</b></size>\n<color=#205FA3>+{(to - from) * 100:0.#}%p</color>\n\n<size=16>최대 Lv.{LevelUpRules.MaxRank}</size>";
         }
         void OnDestroy()
         {
@@ -202,6 +225,8 @@ namespace MallowSpellpack
                 world.Skills.Changed -= Refresh;
             if (font != null && font.name != "LegacyRuntime")
                 Destroy(font);
+            if (levelFont != null && levelFont != font)
+                Destroy(levelFont);
         }
     }
 }

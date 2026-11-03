@@ -228,7 +228,11 @@ namespace MallowSpellpack.Editor
                 var targets = Xml(archive, "xl/_rels/workbook.xml.rels").Descendants(package + "Relationship")
                     .ToDictionary(element => (string)element.Attribute("Id"), element => (string)element.Attribute("Target"));
                 var sheets = new Dictionary<string, List<Dictionary<string, string>>>(StringComparer.Ordinal);
-                var inputSheets = new HashSet<string> { "Settings", "Equipment", "Skills", "SkillLevels", "PermanentUpgrades" };
+                var inputSheets = new HashSet<string>
+                {
+                    "Settings", "Equipment", "Skills", "SkillLevels", "PermanentUpgrades",
+                    "Enemies", "EnemyAttacks", "EnemySpawns"
+                };
                 foreach (XElement sheet in Xml(archive, "xl/workbook.xml").Descendants(main + "sheet"))
                 {
                     string name = (string)sheet.Attribute("name");
@@ -291,6 +295,9 @@ namespace MallowSpellpack.Editor
                 tables.Equipment = Objects<EquipmentDataDto>(sheets, "Equipment");
                 tables.Skills = Objects<SkillDataDto>(sheets, "Skills");
                 tables.Upgrades = Objects<UpgradeDefinitionDto>(sheets, "PermanentUpgrades");
+                tables.Enemies = Objects<EnemyDefinitionDto>(sheets, "Enemies");
+                tables.EnemyAttacks = Objects<EnemyAttackDto>(sheets, "EnemyAttacks");
+                tables.EnemySpawns = Objects<EnemySpawnDto>(sheets, "EnemySpawns");
                 var levels = Required(sheets, "SkillLevels");
                 if (levels.Count != LevelUpRules.MaxRank)
                 {

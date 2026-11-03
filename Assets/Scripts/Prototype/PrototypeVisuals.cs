@@ -8,6 +8,8 @@ namespace MallowSpellpack
         readonly Texture2D squareTexture;
         readonly Sprite circle;
         readonly Sprite square;
+        readonly Texture2D flameTexture;
+        readonly Sprite flame;
         readonly Material material;
         public PrototypeVisuals()
         {
@@ -27,6 +29,21 @@ namespace MallowSpellpack
             squareTexture.SetPixel(0, 0, Color.white);
             squareTexture.Apply();
             square = Sprite.Create(squareTexture, new Rect(0, 0, 1, 1), Vector2.one * .5f, 1);
+            flameTexture = new Texture2D(32, 48, TextureFormat.RGBA32, false);
+            flameTexture.filterMode = FilterMode.Bilinear;
+            var flamePixels = new Color[32 * 48];
+            for (int y = 0; y < 48; y++)
+                for (int x = 0; x < 32; x++)
+                {
+                    float height = (y + .5f) / 48;
+                    float center = .5f + Mathf.Sin(height * 5) * height * .16f;
+                    float width = Mathf.Sin(Mathf.Pow(height, .65f) * Mathf.PI) * .43f;
+                    float alpha = Mathf.Clamp01((width - Mathf.Abs((x + .5f) / 32 - center)) * 32);
+                    flamePixels[y * 32 + x] = new Color(1, 1, 1, alpha);
+                }
+            flameTexture.SetPixels(flamePixels);
+            flameTexture.Apply();
+            flame = Sprite.Create(flameTexture, new Rect(0, 0, 32, 48), Vector2.one * .5f, 48);
             material = new Material(Shader.Find("Sprites/Default"));
         }
         public SpriteRenderer Shape(string name, Transform parent, Vector3 position, Vector2 scale,
@@ -40,6 +57,25 @@ namespace MallowSpellpack
             renderer.sprite = round ? circle : square;
             renderer.sharedMaterial = material;
             renderer.color = color;
+            renderer.sortingOrder = order;
+            return renderer;
+        }
+        public SpriteRenderer Flame(string name, Transform parent, Vector3 position, Vector2 scale, Color color, int order)
+        {
+            SpriteRenderer renderer = Shape(name, parent, position, scale, color, order);
+            renderer.sprite = flame;
+            return renderer;
+        }
+        public LineRenderer Stroke(string name, Transform parent, float width, Color color, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var renderer = go.AddComponent<LineRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.useWorldSpace = false;
+            renderer.startWidth = renderer.endWidth = width;
+            renderer.startColor = renderer.endColor = color;
+            renderer.numCapVertices = renderer.numCornerVertices = 2;
             renderer.sortingOrder = order;
             return renderer;
         }
@@ -67,6 +103,8 @@ namespace MallowSpellpack
             Object.Destroy(square);
             Object.Destroy(texture);
             Object.Destroy(squareTexture);
+            Object.Destroy(flame);
+            Object.Destroy(flameTexture);
             Object.Destroy(material);
         }
     }

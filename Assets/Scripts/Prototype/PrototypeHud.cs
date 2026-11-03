@@ -14,8 +14,10 @@ namespace MallowSpellpack
         RectTransform viewport;
         Text nickname, status, progress, stageStatus, message;
         Image hpFill, stageFill;
-        readonly Button[] skillButtons = new Button[3];
-        readonly Text[] skillLabels = new Text[3];
+        readonly Button[] skillButtons = new Button[LevelUpRules.ActiveSlots];
+        readonly Text[] skillLabels = new Text[LevelUpRules.ActiveSlots];
+        readonly Button[] automaticButtons = new Button[LevelUpRules.ActiveSlots];
+        readonly Text[] automaticLabels = new Text[LevelUpRules.ActiveSlots];
         readonly RectTransform[] gutters = new RectTransform[4];
         Button inventoryButton, skillsMenuButton;
         GameObject shade, inventoryPanel, skillsPanel, resetPanel, activeMenu, permanentPanel;
@@ -32,8 +34,10 @@ namespace MallowSpellpack
         readonly List<GameObject> ownedRows = new List<GameObject>();
         readonly Dictionary<int, Image> boardTiles = new Dictionary<int, Image>();
         readonly List<EquipmentItem> stored = new List<EquipmentItem>();
-        readonly Text[] skillDescriptions = new Text[3], powerLabels = new Text[3], sizeLabels = new Text[3];
-        readonly Button[] powerButtons = new Button[3], sizeButtons = new Button[3];
+        readonly Text[] skillDescriptions = new Text[7], powerLabels = new Text[7], sizeLabels = new Text[7];
+        readonly Button[] powerButtons = new Button[7], sizeButtons = new Button[7];
+        Button projectileUpgradeButton;
+        Text projectileUpgradeText;
         int selectedItem, inventoryPage, shownVersion = -1, shownPage = -1, draggedId;
         Vector2Int grabCell;
         RectTransform dragGhost;
@@ -170,15 +174,22 @@ namespace MallowSpellpack
             permanentMenuButton = Button("CharacterUpgrades", viewport, "캐릭터\n강화", bottom,
                 new Vector2(222, 374), new Vector2(72, 76), OpenPermanent, out Text characterMenu);
             characterMenu.fontSize = 16;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < skillButtons.Length; i++)
             {
-                int slot = i;
-                skillButtons[i] = Button(i == 0 ? "ForwardSkill" : i == 1 ? "AreaSkill" : "EarthSkill", viewport, "", bottom, new Vector2((i - 1) * 164, 84), new Vector2(152, 112),
-                    () => { if (slot == 0) world.BeginBoltTargeting(); else if (slot == 1) world.BeginAreaTargeting(); else world.CastEarthquake(); }, out skillLabels[i]);
-                skillLabels[i].fontSize = 18;
-                skillButtons[i].GetComponent<Image>().color = i == 0 ? new Color(.87f, .95f, 1) : i == 1 ? new Color(1, .92f, .86f) : new Color(.94f, .91f, .84f);
+                int slotIndex = i;
+                SkillId id = (SkillId)i;
+                float x = (i - 2) * 100;
+                string buttonName = i == 0 ? "ForwardSkill" : i == 1 ? "AreaSkill" : i == 2 ? "EarthSkill" : "Skill_" + id;
+                skillButtons[i] = Button(buttonName, viewport, "", bottom, new Vector2(x, 82), new Vector2(92, 104),
+                    () => world.UseSkill(world.Skills.SlotSkill(slotIndex)), out skillLabels[i]);
+                skillLabels[i].fontSize = 15;
+                Color tint = PrototypeVisuals.ElementColor(world.SkillElement(id));
+                skillButtons[i].GetComponent<Image>().color = Color.Lerp(Color.white, tint, .2f);
+                automaticButtons[i] = Button("Automatic_" + id, viewport, "", bottom, new Vector2(x, 166), new Vector2(92, 48),
+                    () => world.ToggleSkillAutomatic(world.Skills.SlotSkill(slotIndex)), out automaticLabels[i]);
+                automaticLabels[i].fontSize = 14;
             }
-            message = Label("Message", viewport, "", bottom, new Vector2(0, 168), new Vector2(508, 32), 15);
+            message = Label("Message", viewport, "", bottom, new Vector2(0, 14), new Vector2(508, 24), 13);
         }
         GameObject Menu(string name, string title, float height)
         {
@@ -219,17 +230,39 @@ namespace MallowSpellpack
         }
         void BuildSkills()
         {
-            skillsPanel = Menu("SkillsPanel", "스킬 세부 강화", 800);
+            skillsPanel = Menu("SkillsPanel", "스킬 세부 강화", 900);
             skillWallet = Label("Wallet", skillsPanel.transform, "", new Vector2(.5f, 1), new Vector2(0, -87), new Vector2(468, 44));
-            for (int i = 0; i < 3; i++)
+            Label("ScrollHint", skillsPanel.transform, "위아래로 밀어 스킬과 합체기 강화를 확인하세요", new Vector2(.5f, 1),
+                new Vector2(0, -118), new Vector2(460, 20), 13);
+            RectTransform listViewport = Rect("SkillListViewport", skillsPanel.transform, new Vector2(.5f, 1),
+                new Vector2(.5f, 1), new Vector2(0, -430), new Vector2(472, 600));
+            listViewport.gameObject.AddComponent<Image>().color = PrototypeUi.Surface;
+            listViewport.gameObject.AddComponent<RectMask2D>();
+            RectTransform content = Rect("SkillList", listViewport, new Vector2(.5f, 1), new Vector2(.5f, 1),
+                Vector2.zero, new Vector2(472, skillDescriptions.Length * 184));
+            content.pivot = new Vector2(.5f, 1);
+            ScrollRect scroll = listViewport.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = listViewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 28;
+            for (int i = 0; i < skillDescriptions.Length; i++)
             {
                 int index = i;
-                var row = Panel("SkillUpgrade_" + i, skillsPanel.transform, new Vector2(.5f, 1), new Vector2(0, -198 - i * 180), new Vector2(472, 164), Color.white);
-                skillDescriptions[i] = Label("Description", row.transform, "", Vector2.one * .5f, new Vector2(0, 40), new Vector2(442, 68), 18);
-                powerButtons[i] = Button("Damage", row.transform, "", Vector2.one * .5f, new Vector2(-114, -38), new Vector2(216, 60),
+                var row = Panel("SkillUpgrade_" + i, content, new Vector2(.5f, 1), new Vector2(0, -92 - i * 184), new Vector2(472, 176), Color.white);
+                skillDescriptions[i] = Label("Description", row.transform, "", Vector2.one * .5f, new Vector2(0, 54), new Vector2(442, 54), 17);
+                powerButtons[i] = Button("Damage", row.transform, "", Vector2.one * .5f, new Vector2(-114, -10), new Vector2(216, 54),
                     () => world.EnhanceSkill((SkillId)index, false), out powerLabels[i]);
-                sizeButtons[i] = Button("Size", row.transform, "", Vector2.one * .5f, new Vector2(114, -38), new Vector2(216, 60),
+                sizeButtons[i] = Button("Size", row.transform, "", Vector2.one * .5f, new Vector2(114, -10), new Vector2(216, 54),
                     () => world.EnhanceSkill((SkillId)index, true), out sizeLabels[i]);
+                powerLabels[i].fontSize = sizeLabels[i].fontSize = 17;
+                if ((SkillId)i == SkillId.ElectricOrb)
+                {
+                    projectileUpgradeButton = Button("ProjectileCount", row.transform, "", Vector2.one * .5f,
+                        new Vector2(0, -62), new Vector2(442, 38), () => world.EnhanceProjectileCount(), out projectileUpgradeText);
+                    projectileUpgradeText.fontSize = 15;
+                }
                 powerButtons[i].GetComponent<Image>().color = new Color(.87f, .94f, 1f);
                 sizeButtons[i].GetComponent<Image>().color = new Color(.96f, .92f, .84f);
             }
@@ -323,13 +356,10 @@ namespace MallowSpellpack
         {
             if (world.CombatPaused || AnyMenuOpen)
                 return false;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < skillButtons.Length; i++)
                 if (RectTransformUtility.RectangleContainsScreenPoint(skillButtons[i].GetComponent<RectTransform>(), point))
                 {
-                    if (i < 2)
-                        world.ToggleAutomaticSkill(i == 0);
-                    else
-                        world.ToggleEarthAutomatic();
+                    world.ToggleSkillAutomatic(world.Skills.SlotSkill(i));
                     return true;
                 }
             return false;
@@ -372,16 +402,32 @@ namespace MallowSpellpack
             message.text = AnyMenuOpen || world.CardSelectionOpen ? "" : world.Message != null && world.Message.StartsWith("스킬 좌클릭:") ? "스킬 클릭: 수동 조준 · 우클릭: 자동 전환" : world.Message;
             bool usable = !world.CombatPaused && !AnyMenuOpen;
             inventoryButton.interactable = skillsMenuButton.interactable = permanentMenuButton.interactable = usable;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < skillButtons.Length; i++)
             {
-                SkillId id = (SkillId)i;
+                SkillId id = skills.SlotSkill(i);
+                if (id == SkillId.None)
+                {
+                    skillLabels[i].text = "빈 슬롯";
+                    skillButtons[i].interactable = automaticButtons[i].interactable = false;
+                    automaticLabels[i].text = "—";
+                    automaticButtons[i].GetComponent<Image>().color = Color.white;
+                    automaticLabels[i].color = PrototypeUi.Muted;
+                    continue;
+                }
+                skillButtons[i].GetComponent<Image>().color = Color.Lerp(Color.white,
+                    PrototypeVisuals.ElementColor(world.SkillElement(id)), .2f);
                 int rank = skills.Rank(id);
-                float remaining = i == 0 ? world.BoltRemaining : i == 1 ? world.AreaRemaining : world.EarthRemaining;
-                bool automatic = i == 0 ? world.BoltAutomatic : i == 1 ? world.AreaAutomatic : world.EarthAutomatic;
-                bool targeting = i == 0 ? world.BoltTargeting : i == 1 && world.AreaTargeting;
+                float remaining = world.SkillRemaining(id);
+                bool automatic = world.SkillAutomatic(id);
+                bool targeting = world.BoltTargeting && world.TargetedProjectile == id || id == SkillId.FireArea && world.AreaTargeting;
                 skillButtons[i].interactable = usable && rank > 0 && remaining <= 0;
-                skillLabels[i].text = $"<b>{skills.Definitions[id].Name}</b>" + (rank == 0 ? "\n카드로 획득" : $" Lv.{rank}\n"
-                    + (targeting ? "조준 중 · 취소 가능" : (automatic ? "자동" : "수동") + (remaining > 0 ? $" · {remaining:0.0}초" : " · 사용 가능")) + $"\n[{i + 1}] " + (i == 0 ? "방향 조준" : i == 1 ? "지역 지정" : "전방 시전"));
+                string action = id == SkillId.WaterBolt || id == SkillId.ElectricOrb ? "방향 조준" : id == SkillId.FireArea ? "지역 지정" : id == SkillId.Earthquake ? "전방 시전" : id == SkillId.ChainLightning ? "연쇄 타격" : "주변 회전";
+                skillLabels[i].text = $"<b>{skills.Definitions[id].Name}</b>" + (rank == 0 ? "\n카드로 획득" : $"\nLv.{rank} [{i + 1}]\n"
+                    + (targeting ? "조준 중" : remaining > 0 ? $"{remaining:0.0}초" : "사용 가능") + "\n" + action);
+                automaticButtons[i].interactable = usable && rank > 0;
+                automaticLabels[i].text = automatic ? "AUTO 켜짐" : "AUTO 꺼짐";
+                automaticLabels[i].color = automatic ? Color.white : PrototypeUi.Ink;
+                automaticButtons[i].GetComponent<Image>().color = automatic ? PrototypeUi.Blue : Color.white;
             }
             if (InventoryOpen)
                 RefreshInventory();
@@ -397,19 +443,38 @@ namespace MallowSpellpack
         }
         void RefreshSkills()
         {
+            RefreshProjectileUpgrade();
             var skills = world.Skills;
             skillWallet.text = $"보유 {world.Gold:N0}골드 · 재분배 시 투자 골드 전액 반환";
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < skillDescriptions.Length; i++)
             {
                 SkillId id = (SkillId)i;
-                int rank = skills.Rank(id), power = skills.Enhancement(id, false), size = skills.Enhancement(id, true);
-                skillDescriptions[i].text = $"<b>{skills.Definitions[id].Name}</b> " + (rank == 0 ? "· 카드로 획득" : $"Lv.{rank}\n피해 계수 {world.SkillPower(id) * 100:0.#}% · 크기 {world.SkillSize(id) * 100:0.#}%");
+                int rank = skills.IsActive(id) ? skills.Rank(id) : 0, power = skills.Enhancement(id, false), size = skills.Enhancement(id, true);
+                skillDescriptions[i].text = $"<b>{skills.Definitions[id].Name}</b> " + (rank == 0 ? (skills.IsConsumed(id) ? "· 합체 재료로 사용" : SkillProgression.IsFusionSkill(id) ? "· 합체 카드로 획득" : "· 카드로 획득") : $"Lv.{rank}\n피해 계수 {world.SkillPower(id) * 100:0.#}% · 크기 {world.SkillSize(id) * 100:0.#}%");
+                if (rank == 0 && SkillProgression.IsFusionSkill(id))
+                {
+                    FusionRecipe recipe = skills.Recipe(id);
+                    skillDescriptions[i].text = $"<b>{skills.Definitions[id].Name}</b> · 합체 카드\n"
+                        + $"{skills.Definitions[recipe.FirstSkill].Name} {skills.Rank(recipe.FirstSkill)}/{recipe.RequiredRank} + "
+                        + $"{skills.Definitions[recipe.SecondSkill].Name} {skills.Rank(recipe.SecondSkill)}/{recipe.RequiredRank}";
+                }
                 int powerCost = skills.EnhancementCost(id, false), sizeCost = skills.EnhancementCost(id, true);
                 powerLabels[i].text = $"피해 {power}/{SkillProgression.MaxEnhancement}\n" + (power >= SkillProgression.MaxEnhancement ? "최대 강화" : $"+5% · {powerCost}골드");
                 sizeLabels[i].text = $"크기 {size}/{SkillProgression.MaxEnhancement}\n" + (size >= SkillProgression.MaxEnhancement ? "최대 강화" : $"+5% · {sizeCost}골드");
                 powerButtons[i].interactable = !world.CombatPaused && rank > 0 && power < SkillProgression.MaxEnhancement && world.Gold >= powerCost;
                 sizeButtons[i].interactable = !world.CombatPaused && rank > 0 && size < SkillProgression.MaxEnhancement && world.Gold >= sizeCost;
             }
+        }
+        private void RefreshProjectileUpgrade()
+        {
+            SkillProgression skills = world.Skills;
+            int level = skills.Enhancement(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount);
+            int limit = skills.UpgradeLimit(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount);
+            int cost = skills.EnhancementCost(SkillId.ElectricOrb, SkillUpgradeType.ProjectileCount);
+            projectileUpgradeText.text = $"투사체 {skills.ProjectileCount(SkillId.ElectricOrb)}발 · "
+                + (level >= limit ? "최대 강화" : $"+1발 · {cost}골드");
+            projectileUpgradeButton.interactable = !world.CombatPaused && skills.IsActive(SkillId.ElectricOrb)
+                && level < limit && world.Gold >= cost;
         }
         void RefreshInventory()
         {

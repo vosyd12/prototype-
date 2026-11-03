@@ -1,11 +1,19 @@
 {
-  "SchemaVersion": 1,
-  "ContentVersion": "2026-11-01.1",
+  "SchemaVersion": 2,
+  "ContentVersion": "2026-11-03.3",
   "DrawPrice": 30,
   "HealOnHealthUpgrade": true,
   "RestoreBossBattle": false,
-  "Player": { "Attack": 12, "MaxHealth": 100, "Defense": 0 },
-  "Enemy": { "Health": 32, "Speed": 1.1, "SpawnInterval": 1.2 },
+  "Player": {
+    "Attack": 12,
+    "MaxHealth": 100,
+    "Defense": 0
+  },
+  "Enemy": {
+    "Health": 32,
+    "Speed": 1.1,
+    "SpawnInterval": 1.2
+  },
   "Stage": {
     "FirstBossKills": 30,
     "KillsPerStage": 1,
@@ -23,7 +31,13 @@
     "FirstExperienceCost": 70,
     "ExperienceIncrement": 70,
     "ExperienceCorrection": 0.01,
-    "RankPower": [1, 1.1, 1.2, 1.3, 1.4],
+    "RankPower": [
+      1,
+      1.1,
+      1.2,
+      1.3,
+      1.4
+    ],
     "FallbackGold": 10,
     "SelectionTimingConfigured": true,
     "CardEntranceDuration": 0.6,
@@ -33,20 +47,280 @@
     "RedistributionConfigured": true
   },
   "Skills": [
-    { "Id": 0, "Name": "물방울", "Element": 1, "Power": 2, "Cooldown": 2, "Size": 1, "Range": 17.6 },
-    { "Id": 1, "Name": "불꽃 장판", "Element": 2, "Power": 2.5, "Cooldown": 4, "Size": 1.8, "Range": 7 },
-    { "Id": 2, "Name": "땅울림", "Element": 5, "Power": 1.8, "Cooldown": 4, "Size": 4, "Range": 2.8 }
+    {
+      "Id": 0,
+      "Name": "물방울",
+      "Element": 1,
+      "Power": 2,
+      "Cooldown": 2,
+      "Size": 1,
+      "Range": 17.6
+    },
+    {
+      "Id": 1,
+      "Name": "불꽃 장판",
+      "Element": 2,
+      "Power": 2.5,
+      "Cooldown": 4,
+      "Size": 1.8,
+      "Range": 7
+    },
+    {
+      "Id": 2,
+      "Name": "땅울림",
+      "Element": 5,
+      "Power": 1.8,
+      "Cooldown": 4,
+      "Size": 4,
+      "Range": 2.8
+    },
+    {
+      "Id": 3,
+      "Name": "바람 벽",
+      "Element": 4,
+      "Power": 0.65,
+      "Cooldown": 5,
+      "Size": 1.6,
+      "Range": 0.55,
+      "Duration": 3,
+      "HitInterval": 0.5,
+      "ChainTargets": 0,
+      "ChainRange": 0
+    },
+    {
+      "Id": 4,
+      "Name": "연쇄 번개",
+      "Element": 3,
+      "Power": 1.4,
+      "Cooldown": 4,
+      "Size": 1,
+      "Range": 6,
+      "Duration": 0,
+      "HitInterval": 0,
+      "ChainTargets": 4,
+      "ChainRange": 3.2
+    },
+    {
+      "Id": 5,
+      "Name": "화염 장벽",
+      "Element": 2,
+      "Power": 1.2,
+      "Cooldown": 5,
+      "Size": 1.8,
+      "Range": 0.6,
+      "Duration": 3,
+      "HitInterval": 0.5,
+      "ChainTargets": 0,
+      "ChainRange": 0,
+      "MaterialA": 1,
+      "MaterialB": 3,
+      "RequiredRank": 5,
+      "ProjectileUpgradeLimit": 0,
+      "ProjectileUpgradeCost": 0,
+      "FanAngle": 0
+    },
+    {
+      "Id": 6,
+      "Name": "전기 물방울",
+      "Element": 3,
+      "Power": 2,
+      "Cooldown": 3,
+      "Size": 1,
+      "Range": 17.6,
+      "Duration": 0,
+      "HitInterval": 0,
+      "ChainTargets": 0,
+      "ChainRange": 1.1,
+      "MaterialA": 0,
+      "MaterialB": 4,
+      "RequiredRank": 5,
+      "ProjectileUpgradeLimit": 4,
+      "ProjectileUpgradeCost": 60,
+      "FanAngle": 50
+    }
   ],
   "Equipment": [
-    { "Id": "staff", "Name": "지팡이", "Width": 1, "Height": 2, "Attack": 5, "Health": 0, "Defense": 0, "Kind": 1, "Element": 0, "ElementalBonus": 0 },
-    { "Id": "slime", "Name": "슬라임 펫", "Width": 2, "Height": 2, "Attack": 0, "Health": 0, "Defense": 0, "Kind": 3, "Element": 0, "ElementalBonus": 0 },
-    { "Id": "shoes", "Name": "신발", "Width": 2, "Height": 1, "Attack": 0, "Health": 0, "Defense": 3, "Kind": 0, "Element": 0, "ElementalBonus": 0 },
-    { "Id": "water", "Name": "물속성석", "Width": 1, "Height": 1, "Attack": 0, "Health": 0, "Defense": 0, "Kind": 2, "Element": 1, "ElementalBonus": 0.1 },
-    { "Id": "fire", "Name": "불속성석", "Width": 1, "Height": 1, "Attack": 0, "Health": 0, "Defense": 0, "Kind": 2, "Element": 2, "ElementalBonus": 0.1 }
+    {
+      "Id": "staff",
+      "Name": "지팡이",
+      "Width": 1,
+      "Height": 2,
+      "Attack": 5,
+      "Health": 0,
+      "Defense": 0,
+      "Kind": 1,
+      "Element": 0,
+      "ElementalBonus": 0
+    },
+    {
+      "Id": "slime",
+      "Name": "슬라임 펫",
+      "Width": 2,
+      "Height": 2,
+      "Attack": 0,
+      "Health": 0,
+      "Defense": 0,
+      "Kind": 3,
+      "Element": 0,
+      "ElementalBonus": 0
+    },
+    {
+      "Id": "shoes",
+      "Name": "신발",
+      "Width": 2,
+      "Height": 1,
+      "Attack": 0,
+      "Health": 0,
+      "Defense": 3,
+      "Kind": 0,
+      "Element": 0,
+      "ElementalBonus": 0
+    },
+    {
+      "Id": "water",
+      "Name": "물속성석",
+      "Width": 1,
+      "Height": 1,
+      "Attack": 0,
+      "Health": 0,
+      "Defense": 0,
+      "Kind": 2,
+      "Element": 1,
+      "ElementalBonus": 0.1
+    },
+    {
+      "Id": "fire",
+      "Name": "불속성석",
+      "Width": 1,
+      "Height": 1,
+      "Attack": 0,
+      "Health": 0,
+      "Defense": 0,
+      "Kind": 2,
+      "Element": 2,
+      "ElementalBonus": 0.1
+    }
   ],
   "Upgrades": [
-    { "Stat": 0, "Name": "공격력", "BaseCost": 20, "CostIncrement": 10, "Increase": 2, "MaximumLevel": 0 },
-    { "Stat": 1, "Name": "최대 HP", "BaseCost": 20, "CostIncrement": 10, "Increase": 10, "MaximumLevel": 0 },
-    { "Stat": 2, "Name": "방어력", "BaseCost": 30, "CostIncrement": 15, "Increase": 1, "MaximumLevel": 0 }
+    {
+      "Stat": 0,
+      "Name": "공격력",
+      "BaseCost": 20,
+      "CostIncrement": 10,
+      "Increase": 2,
+      "MaximumLevel": 0
+    },
+    {
+      "Stat": 1,
+      "Name": "최대 HP",
+      "BaseCost": 20,
+      "CostIncrement": 10,
+      "Increase": 10,
+      "MaximumLevel": 0
+    },
+    {
+      "Stat": 2,
+      "Name": "방어력",
+      "BaseCost": 30,
+      "CostIncrement": 15,
+      "Increase": 1,
+      "MaximumLevel": 0
+    }
+  ],
+  "Enemies": [
+    {
+      "Id": "slime",
+      "Name": "일반 슬라임",
+      "AttackId": "slime_leap",
+      "HealthMultiplier": 1,
+      "AttackMultiplier": 1,
+      "SpeedMultiplier": 1,
+      "GoldMultiplier": 1,
+      "Experience": 10,
+      "Scale": 1,
+      "Radius": 0.38,
+      "HopHeight": 0.45
+    },
+    {
+      "Id": "swarm_slime",
+      "Name": "군집 슬라임",
+      "AttackId": "swarm_leap",
+      "HealthMultiplier": 0.45,
+      "AttackMultiplier": 0.65,
+      "SpeedMultiplier": 1.45,
+      "GoldMultiplier": 0.5,
+      "Experience": 6,
+      "Scale": 0.68,
+      "Radius": 0.26,
+      "HopHeight": 0.35
+    },
+    {
+      "Id": "heavy_slime",
+      "Name": "대형 슬라임",
+      "AttackId": "heavy_leap",
+      "HealthMultiplier": 3,
+      "AttackMultiplier": 1.5,
+      "SpeedMultiplier": 0.65,
+      "GoldMultiplier": 2,
+      "Experience": 25,
+      "Scale": 1.5,
+      "Radius": 0.57,
+      "HopHeight": 0.4
+    }
+  ],
+  "EnemyAttacks": [
+    {
+      "Id": "slime_leap",
+      "TriggerRange": 1.05,
+      "Windup": 0.28,
+      "Flight": 0.42,
+      "Height": 1.05,
+      "HitRadius": 0.48,
+      "Recovery": 0.45
+    },
+    {
+      "Id": "swarm_leap",
+      "TriggerRange": 0.85,
+      "Windup": 0.2,
+      "Flight": 0.32,
+      "Height": 0.8,
+      "HitRadius": 0.34,
+      "Recovery": 0.38
+    },
+    {
+      "Id": "heavy_leap",
+      "TriggerRange": 1.3,
+      "Windup": 0.5,
+      "Flight": 0.6,
+      "Height": 1.45,
+      "HitRadius": 0.72,
+      "Recovery": 0.75
+    }
+  ],
+  "EnemySpawns": [
+    {
+      "EnemyId": "slime",
+      "FirstStage": 1,
+      "LastStage": 0,
+      "Weight": 60,
+      "GroupMin": 1,
+      "GroupMax": 1
+    },
+    {
+      "EnemyId": "swarm_slime",
+      "FirstStage": 1,
+      "LastStage": 0,
+      "Weight": 25,
+      "GroupMin": 2,
+      "GroupMax": 3
+    },
+    {
+      "EnemyId": "heavy_slime",
+      "FirstStage": 1,
+      "LastStage": 0,
+      "Weight": 15,
+      "GroupMin": 1,
+      "GroupMax": 1
+    }
   ]
 }

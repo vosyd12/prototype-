@@ -17,18 +17,35 @@
 | --- | --- |
 | Settings | Game/Player/Enemy/Stage/LevelUp 섹션의 필드·값 |
 | Equipment | 장비 정의 ID·이름·크기·능력치·속성 |
-| Skills | 스킬 ID·이름·속성·계수·쿨다운·크기/범위 |
+| Skills | 기본 5종·합체 2종의 ID·이름·속성·계수·쿨다운·크기/범위·지속/타격 간격·연쇄 대상/거리 |
+| Enemies | 고유 ID·이름·AttackId·HP/공격/속도/골드 배율·종류별 경험치·Scale/Radius/HopHeight |
+| EnemyAttacks | Id·TriggerRange·Windup/Flight/Height·HitRadius·Recovery |
+| EnemySpawns | EnemyId·FirstStage/LastStage·Weight·GroupMin/GroupMax |
 | SkillLevels | 카드 1~5단계의 배율 |
 | PermanentUpgrades | 공격력·최대 HP·방어력의 기본 비용·비용 증가·능력치 증가·상한 |
 
 첫 행의 열 이름과 필수 시트 이름은 유지한다. 입력 시트에는 수식을 넣지 않고 계산된 숫자를 입력한다. 별도의 메모·계산 시트는 입력 검사에서 제외한다.
 
-- `Skills.Size/Range`: 물방울은 크기 배율/이동 거리, 불꽃 장판은 반경/지정 사거리, 땅울림은 길이/너비다. 물방울 기본 거리 17.6은 기존 속도 11 × 수명 1.6에서 가져왔다.
+- `Skills.Size/Range`: 물방울은 크기 배율/이동 거리, 불꽃 장판은 반경/지정 사거리, 땅울림은 길이/너비, 바람 벽은 반경/띠 두께, 번개는 기본 크기 배율/첫 대상 사거리다. 물방울 기본 거리 17.6은 기존 속도 11 × 수명 1.6에서 가져왔다.
+- `Duration/HitInterval`은 바람의 지속시간/타격 간격, `ChainTargets/ChainRange`는 번개의 첫 대상 포함 최대 대상 수/전이 거리다. 해당하지 않는 스킬의 셀은 0으로 채운다. 필수 열을 삭제하지 않는다.
+- 현재 기본 ID는 WaterBolt=0·FireArea=1·Earthquake=2·WindWall=3·ChainLightning=4다. 바람의 지속시간은 쿨다운 이하, 띠 두께는 반경 미만이며 번개 대상 수는 1~40으로 검사한다.
 - `Equipment.Id`는 소문자·숫자·`_`·`-`로 고유하게 입력한다. 같은 ID의 `Assets/Resources/PrototypeItems/<ID>.png`가 필요하다. 시작 5종 ID는 제거하지 않는다.
 - 열의 enum은 엑셀에서 `WaterBolt`, `Attack`, `Staff` 같은 코드 이름 또는 정의된 숫자를 사용한다. JSON 예제는 고정 enum 숫자를 사용한다. 기존 enum 번호와 장비 ID를 재사용·변경하면 저장 호환에 영향을 준다.
 - `MaximumLevel=0`은 기획상 상한 없음이다. 비용과 능력치의 정수 범위에 도달하면 추가 구매를 제한한다.
 - `HealOnHealthUpgrade=true`는 HP 구매 증가분만큼 현재 HP를 한 번 증가시킨다. 장비 재계산에는 회복을 적용하지 않는다.
 - `RestoreBossBattle=false`가 현재 임시 기준이다. 보스 중 종료하면 같은 스테이지 일반 전투·게이지 0으로 복귀한다. 플레이어 성장·재화·저장 HP는 보존한다. `true` 경로는 저장한 보스 HP로 등장 연출 후 전투를 복원한다.
+
+합체는 FlameWall=5·ElectricOrb=6입니다. None=-1은 빈 슬롯 전용이며 Skills 행으로 넣지 않습니다. MaterialA/MaterialB/RequiredRank로 재료 둘·요구 레벨을 입력하고 기본 5종의 해당 셀은 0으로 채웁니다. ProjectileUpgradeLimit/ProjectileUpgradeCost/FanAngle은 전기 물방울의 투사체 수 강화 횟수 상한·기본 비용·전체 부채꼴 각도입니다. 화염 장벽은 바람과 같은 Size/Range·Duration/HitInterval, 전기 물방울은 Range에 이동 거리·ChainRange에 방전 반경을 사용합니다. 합체 추가 당시 내용 버전은 2026-11-03.2였으며 새 수치는 에이전트 임시값입니다. [합체 데이터·확인](../문서/기능/스킬/기록/2026-11-03-FUSION_IMPLEMENTATION.md).
+
+## 몬스터 종류·공격·등장
+
+현재 게임 수치 SchemaVersion은 2, ContentVersion은 2026-11-03.3이다. 플레이어 저장 payload 4와 별개다. 기존 Settings의 Enemy.Health/Speed·Stage.EnemyAttack/Gold를 기준 수치로 유지하고 Enemies 배율을 적용한다. 기본 slime은 배율 1·경험치 10, swarm_slime/heavy_slime은 별도 경험치를 사용한다. 경험치는 스테이지 배율 없이 지급한다.
+
+Enemies의 모든 열은 EnemyDefinitionDto, EnemyAttacks는 EnemyAttackDto, EnemySpawns는 EnemySpawnDto와 대응한다. 공격 높이는 월드 단위이며 이동 점프 높이×Scale보다 커야 한다. Radius는 크기가 이미 반영된 지면 반경이다. 공격 시작 거리/타격 반경에 플레이어 반경을 더한다. 시간은 초 단위이며 0초 준비/비행/후딜은 거부한다.
+
+LastStage=0은 상한 없음이다. Weight는 개체별 확률이 아닌 그룹 추첨 비중이고 GroupMin/Max는 한 요청의 개체 수다. 활성 상한 때문에 실제 군집 수는 줄어들 수 있다. ID 중복·없는 공격/등장 참조·군집 상한 초과·기본 등장 행 누락을 검사한다. 기본 slime의 1스테이지~무제한 행을 유지해 후보 없는 구간을 막는다. 수치 형식 1·새 세 시트 누락은 거부하므로 다른 JSON 원본을 선택할 때도 세 배열을 옮긴다. CSV는 추가하지 않았다.
+
+초기 수치·생성 경로·실행 한계는 [몬스터 구현](../문서/기능/자동전투/기록/2026-11-03-ENEMY_VARIETY_AND_LEAP.md)을 따른다. 수정 후 Editor가 새 코드를 재컴파일하고 기존 수치 가져오기를 수행해야 한다. 자동 가져오기 실패는 Console의 최초 오류를 확인한다.
 
 ## JSON 원본 선택
 
@@ -43,3 +60,5 @@ JSON으로 전환할 때는 최신 수치를 옮긴 뒤 선택한다. 엑셀의 
 `Assets/Resources/GameData/`는 생성 결과다. 수치·카탈로그를 직접 편집하지 않는다. `SourceHash`는 활성 파일의 SHA-256이며 변조 방지 서명이 아니다. 원본·`source.json`·생성 결과를 함께 Git에 보관한다.
 
 영구 강화의 초기 수치·HP 구매 처리·보스 재접속 기준은 사용 가능한 프로토타입 연결을 위한 에이전트 선택 임시값이다. [기획](../GAME_DESIGN.md) · [구현 기록](../문서/기록/2026-11-01-DATA_AND_PROGRESSION_IMPLEMENTATION.md)에서 범위와 미검증 사항을 확인한다.
+
+2026-11-03.1 원본의 바람·번개 수치는 에이전트가 선택한 조정 가능한 초기값이며 사용자 최종 밸런스 확정과 구분한다. [5종 구현·수치 출처·확인 범위](../문서/기능/스킬/기록/2026-11-03-FIVE_SKILL_EFFECTS.md)를 따른다. 당시 외부 수치 스키마는 1·플레이어 저장 payload는 3이었다. 현재 버전은 위 몬스터 안내를 따른다.

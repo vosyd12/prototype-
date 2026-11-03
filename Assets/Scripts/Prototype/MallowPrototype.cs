@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace MallowSpellpack
 {
-    public sealed class MallowPrototype : MonoBehaviour
+    public sealed partial class MallowPrototype : MonoBehaviour
     {
         [Header("임시 전투 밸런스")]
         [Min(.1f)] public float SpawnInterval = 1.2f;
@@ -114,11 +114,14 @@ namespace MallowSpellpack
         public float BoltRemaining => CardSelectionOpen ? pausedBolt : Mathf.Max(0, nextBolt - Time.time);
         public float AreaRemaining => CardSelectionOpen ? pausedArea : Mathf.Max(0, nextArea - Time.time);
         public float EarthRemaining => CardSelectionOpen ? pausedEarth : Mathf.Max(0, nextEarth - Time.time);
-        public float BaseSkillPower(SkillId id) => id == SkillId.WaterBolt ? BoltPower : id == SkillId.FireArea ? AreaPower : EarthPower;
+        public float BaseSkillPower(SkillId id) => id == SkillId.WaterBolt ? BoltPower : id == SkillId.FireArea ? AreaPower
+            : id == SkillId.Earthquake ? EarthPower : id == SkillId.WindWall ? windRules.Power
+            : id == SkillId.ChainLightning ? lightningRules.Power : id == SkillId.FlameWall ? flameRules.Power : electricRules.Power;
         public Element SkillElement(SkillId id) => Skills.Definitions[id].Element;
         public float SkillPower(SkillId id) => BaseSkillPower(id)
             * LevelBalance.Multiplier(Skills != null ? Skills.Rank(id) : 1) * (Skills != null ? Skills.DamageMultiplier(id) : 1);
         public float SkillSize(SkillId id) => (id == SkillId.WaterBolt ? waterSize : 1)
+            * (id == SkillId.ChainLightning && lightningRules != null ? lightningRules.Size : 1)
             * (Skills != null ? Skills.SizeMultiplier(id) : 1);
         public string Message
         {
@@ -137,7 +140,7 @@ namespace MallowSpellpack
             None, BossIntro, RestartStage, NextStage
         }
         Transition pendingTransition;
-        readonly List<SlimeEnemy> enemies = new List<SlimeEnemy>();
+        readonly List<SlimeEnemy> enemies = new List<SlimeEnemy>(MaxEnemies);
         readonly List<RaycastResult> uiHits = new List<RaycastResult>();
         readonly Queue<SpellBolt> bulletPool = new Queue<SpellBolt>();
         readonly List<SpellBolt> activeBullets = new List<SpellBolt>();
@@ -197,6 +200,14 @@ namespace MallowSpellpack
                         EarthLength = skill.Size;
                         EarthWidth = skill.Range;
                         break;
+                    case SkillId.WindWall:
+                        windRules = skill;
+                        break;
+                    case SkillId.ChainLightning:
+                        lightningRules = skill;
+                        break;
+                    case SkillId.FlameWall: flameRules = skill; break;
+                    case SkillId.ElectricOrb: electricRules = skill; break;
                 }
             }
 
@@ -232,6 +243,7 @@ namespace MallowSpellpack
             BattleCamera.backgroundColor = new Color(.88f, .94f, .94f);
             FitViewport();
             BuildFloor();
+            PrepareEnemies();
             Inventory = new EquipmentInventory();
             foreach (string id in new[] { "staff", "slime", "shoes", "water", "fire" })
             {
@@ -381,7 +393,7 @@ namespace MallowSpellpack
             }
             if (transitioned)
                 return;
-            enemies.RemoveAll(enemy => enemy == null || !enemy.Alive);
+            ReleaseInactiveEnemies();
             Player.Tick(this, delta);
             TickPet(delta);
             foreach (SlimeEnemy enemy in enemies)
@@ -389,7 +401,6 @@ namespace MallowSpellpack
                 if (CombatPaused)
                     break;
                 enemy.Tick(Player.transform.position, delta);
-                enemy.TryContactAttack(this);
             }
             if (ApplyPendingTransition())
                 return;
@@ -418,11 +429,15 @@ namespace MallowSpellpack
                 if (keyboard.escapeKey.wasPressedThisFrame)
                     CancelTargeting();
                 if (!InventoryOpen && keyboard.digit1Key.wasPressedThisFrame)
-                    BeginBoltTargeting();
+                    UseSkill(Skills.SlotSkill(0));
                 if (!InventoryOpen && keyboard.digit2Key.wasPressedThisFrame)
-                    BeginAreaTargeting();
+                    UseSkill(Skills.SlotSkill(1));
                 if (!InventoryOpen && keyboard.digit3Key.wasPressedThisFrame)
-                    CastEarthquake();
+                    UseSkill(Skills.SlotSkill(2));
+                if (!InventoryOpen && keyboard.digit4Key.wasPressedThisFrame)
+                    UseSkill(Skills.SlotSkill(3));
+                if (!InventoryOpen && keyboard.digit5Key.wasPressedThisFrame)
+                    UseSkill(Skills.SlotSkill(4));
             }
             if ((!AreaTargeting && !BoltTargeting) || InventoryOpen)
                 return;
@@ -537,32 +552,16 @@ namespace MallowSpellpack
                     point = new Vector2(Random.Range(ArenaBounds.xMin, ArenaBounds.xMax), ArenaBounds.yMin);
                     break;
             }
-            return SpawnEnemy(point, (Element)Random.Range(1, 5));
+            return SpawnGroupAt(point);
         }
         public SlimeEnemy SpawnEnemy(Vector2 point, Element element)
-        {
-            if (!Farming || CombatPaused)
-                return null;
-            enemies.RemoveAll(enemy => enemy == null || !enemy.Alive);
-            if (enemies.Count >= Mathf.Clamp(EnemyLimit, 1, MaxEnemies))
-                return null;
-            return CreateEnemy(point, element, false);
-        }
+            => SpawnEnemy(point, element, "slime");
+
         SlimeEnemy CreateEnemy(Vector2 point, Element element, bool boss)
-        {
-            EnemyStats stats = StageBalance.Stats(Stage, EnemyHealth, boss);
-            var go = new GameObject(boss ? "BossSlime" : "Slime_" + element);
-            go.transform.SetParent(runtimeRoot, false);
-            go.transform.position = point;
-            var enemy = go.AddComponent<SlimeEnemy>();
-            enemy.Initialize(this, element, stats.Health, EnemySpeed, boss, stats.Gold, stats.Experience);
-            enemy.ContactDamage = stats.Attack;
-            enemy.Resistance = EnemyResistance;
-            enemies.Add(enemy);
-            return enemy;
-        }
+            => CreatePooledEnemy(point, element, boss, "slime");
+
         public SpellBolt FireBolt(Vector2 direction, Element element, float power, int pierces, float speed,
-            float sizeMultiplier = 1, float maximumDistance = 0)
+            float sizeMultiplier = 1, float maximumDistance = 0, float dischargeRadius = 0)
         {
             if (CombatPaused)
                 return null;
@@ -580,7 +579,7 @@ namespace MallowSpellpack
                 CreatedBulletCount++;
             }
             bullet.transform.position = Player.transform.position + (Vector3)(direction.normalized * .5f);
-            bullet.Initialize(this, direction, element, power, pierces, speed, sizeMultiplier, maximumDistance);
+            bullet.Initialize(this, direction, element, power, pierces, speed, sizeMultiplier, maximumDistance, dischargeRadius);
             bullet.gameObject.SetActive(true);
             activeBullets.Add(bullet);
             return bullet;
@@ -593,31 +592,34 @@ namespace MallowSpellpack
             bulletPool.Enqueue(bullet);
         }
         public bool BeginBoltTargeting()
+            => BeginProjectileTargeting(SkillId.WaterBolt);
+        private bool BeginProjectileTargeting(SkillId id)
         {
-            if (CombatPaused || InventoryOpen || BoltRemaining > 0)
+            if (CombatPaused || InventoryOpen || !Skills.IsActive(id) || SkillRemaining(id) > 0)
                 return false;
-            if (BoltTargeting)
+            if (BoltTargeting && projectileSkill == id)
             {
                 CancelTargeting();
                 return true;
             }
             CancelTargeting();
+            projectileSkill = id;
             BoltTargeting = true;
             targetingStartedFrame = Time.frameCount;
             boltAimPoint = (Vector2)Player.transform.position + Player.Facing * 3;
             RefreshBoltPreview();
             boltPreview.gameObject.SetActive(true);
-            Notify("물방울 · 빨간 실선으로 조준 후 클릭 / 터치는 드래그 후 떼어 발사");
+            Notify(Skills.Definitions[id].Name + " · 방향 조준 후 클릭 / 드래그 후 떼어 발사");
             return true;
         }
         public bool CastBolt(Vector2 point)
         {
-            if (CombatPaused || !BoltTargeting || InventoryOpen || BoltRemaining > 0)
+            if (CombatPaused || !BoltTargeting || InventoryOpen || SkillRemaining(projectileSkill) > 0)
                 return false;
-            if (!FireSkillBolt(point))
+            if (!(projectileSkill == SkillId.ElectricOrb ? FireElectricOrb(point) : FireSkillBolt(point)))
                 return false;
             CancelTargeting();
-            Notify("물방울 · 지정한 방향으로 발사");
+            Notify(Skills.Definitions[projectileSkill].Name + " · 지정한 방향으로 발사");
             return true;
         }
         bool FireSkillBolt(Vector2 point)
@@ -633,7 +635,7 @@ namespace MallowSpellpack
         }
         public bool BeginAreaTargeting()
         {
-            if (CombatPaused || InventoryOpen || AreaRemaining > 0)
+            if (CombatPaused || InventoryOpen || !Skills.IsActive(SkillId.FireArea) || AreaRemaining > 0)
                 return false;
             if (AreaTargeting)
             {
@@ -669,7 +671,7 @@ namespace MallowSpellpack
                 if (enemy != null && enemy.Alive && Vector2.Distance(enemy.transform.position, center) <= radius + enemy.Radius)
                     enemy.TakeDamage(CombatRules.Damage(Player.Attack, power, SkillElement(SkillId.FireArea),
                         Player.Bonus, enemy.Resistance), this);
-            FlashAt(center, radius, new Color(1f, .4f, .12f, .6f), .55f);
+            StartCoroutine(FireAreaEffect(center, radius));
         }
         public void ToggleAutomaticSkill(bool bolt)
         {
@@ -692,25 +694,31 @@ namespace MallowSpellpack
         }
         void TickAutomaticSkills()
         {
-            if (CombatPaused || Time.deltaTime <= 0 || (!BoltAutomatic && !AreaAutomatic && !EarthAutomatic))
+            if (CombatPaused || Time.deltaTime <= 0)
                 return;
+            TickFusionSkills();
             SlimeEnemy target = NearestEnemy(Player.transform.position);
             if (target == null)
                 return;
             Vector2 point = target.transform.position;
-            if (BoltAutomatic && !BoltTargeting && BoltRemaining <= 0)
+            if (BoltAutomatic && Skills.IsActive(SkillId.WaterBolt) && !BoltTargeting && BoltRemaining <= 0)
                 FireSkillBolt(point);
             // 지역 지정 사거리 안에 적이 들어올 때까지 기다린다.
-            if (AreaAutomatic && !AreaTargeting && AreaRemaining <= 0
+            if (AreaAutomatic && Skills.IsActive(SkillId.FireArea) && !AreaTargeting && AreaRemaining <= 0
                 && Vector2.Distance(Player.transform.position, point) <= AreaRange)
                 FireSkillArea(point);
-            if (EarthAutomatic && EarthAvailable && Skills.Rank(SkillId.Earthquake) > 0 && EarthRemaining <= 0)
+            if (EarthAutomatic && EarthAvailable && Skills.IsActive(SkillId.Earthquake) && EarthRemaining <= 0)
             {
                 Vector2 offset = point - (Vector2)Player.transform.position;
                 float size = SkillSize(SkillId.Earthquake);
                 if (InsideEarthquake(offset, Player.Facing, target.Radius, EarthLength * size, EarthWidth * size))
                     CastEarthquake(true);
             }
+            if (WindAutomatic && Skills.IsActive(SkillId.WindWall) && WindRemaining <= 0
+                && WindHasTarget())
+                CastWindWall(true);
+            if (LightningAutomatic && Skills.IsActive(SkillId.ChainLightning) && LightningRemaining <= 0)
+                CastChainLightning(true);
         }
         bool InsideEarthquake(Vector2 offset, Vector2 forward, float radius, float length, float width)
         {
@@ -721,7 +729,7 @@ namespace MallowSpellpack
         }
         public bool CastEarthquake(bool automatic = false)
         {
-            if (CombatPaused || (!automatic && InventoryOpen) || !EarthAvailable || Skills.Rank(SkillId.Earthquake) <= 0 || EarthRemaining > 0)
+            if (CombatPaused || (!automatic && InventoryOpen) || !EarthAvailable || !Skills.IsActive(SkillId.Earthquake) || EarthRemaining > 0)
                 return false;
             CancelTargeting();
             nextEarth = Time.time + EarthCooldown;
@@ -807,6 +815,10 @@ namespace MallowSpellpack
             pausedBolt = bolt;
             pausedArea = area;
             pausedEarth = Mathf.Max(0, nextEarth - Time.time);
+            pausedWind = Mathf.Max(0, nextWind - Time.time);
+            pausedLightning = Mathf.Max(0, nextLightning - Time.time);
+            pausedFlame = Mathf.Max(0, nextFlame - Time.time);
+            pausedElectric = Mathf.Max(0, nextElectric - Time.time);
             SyncCardFocus();
             CancelTargeting();
             // 배낭과 보스 등장 중에는 시작하지 않는다. 카드 화면은 닫을 수 없다.
@@ -822,11 +834,17 @@ namespace MallowSpellpack
                 return false;
             if (card.IsGold)
                 Gold = StageRules.Add(Gold, LevelBalance.FallbackGold);
+            if (card.IsFusion)
+                ClearConsumedSkillEffects(card.Skill);
             if (!CardSelectionOpen)
             {
                 nextBolt = Time.time + pausedBolt;
                 nextArea = Time.time + pausedArea;
                 nextEarth = Time.time + pausedEarth;
+                nextWind = Time.time + pausedWind;
+                nextLightning = Time.time + pausedLightning;
+                nextFlame = Time.time + pausedFlame;
+                nextElectric = Time.time + pausedElectric;
                 cardResumeFrame = Time.frameCount;
             }
             Skills.Publish();
@@ -847,6 +865,7 @@ namespace MallowSpellpack
             float bolt = BoltRemaining, area = AreaRemaining;
             if (!Skills.BeginRedistribution(LevelBalance, Time.unscaledTime, out long refund))
                 return false;
+            ClearElementalEffects();
             Gold = (int)System.Math.Min(int.MaxValue, (long)Gold + refund);
             if (Skills.Choosing)
                 BeginCardPause(bolt, area);
@@ -1097,14 +1116,14 @@ namespace MallowSpellpack
         }
         void ClearBattlefield()
         {
+            ClearElementalEffects();
             CancelTargeting();
             foreach (SlimeEnemy enemy in enemies)
             {
                 if (enemy == null)
                     continue;
                 // 전환으로 제거한 적은 처치·보상으로 계산하지 않는다.
-                enemy.gameObject.SetActive(false);
-                Destroy(enemy.gameObject);
+                RecycleEnemy(enemy);
             }
             enemies.Clear();
             Boss = null;
@@ -1122,6 +1141,10 @@ namespace MallowSpellpack
             nextBolt += delta;
             nextArea += delta;
             nextEarth += delta;
+            nextWind += delta;
+            nextLightning += delta;
+            nextFlame += delta;
+            nextElectric += delta;
             introElapsed += delta;
             float time = Mathf.Clamp01(introElapsed / introDuration);
             float focus = time < .2f ? Mathf.SmoothStep(0, 1, time / .2f)
@@ -1149,6 +1172,7 @@ namespace MallowSpellpack
         void OnDisable()
         {
             SaveProgress();
+            ClearElementalEffects();
             if (Phase == BattlePhase.BossIntro)
                 RestoreBattleCamera();
         }
@@ -1201,6 +1225,10 @@ namespace MallowSpellpack
             BoltAutomatic = saved.WaterAutomatic;
             AreaAutomatic = saved.FireAutomatic;
             EarthAutomatic = saved.EarthAutomatic;
+            WindAutomatic = saved.WindAutomatic;
+            LightningAutomatic = saved.LightningAutomatic;
+            FlameWallAutomatic = saved.FlameWallAutomatic;
+            ElectricOrbAutomatic = saved.ElectricOrbAutomatic;
             ResetSkillCooldowns();
             loadedProgress = saved;
             if (saved.ContentVersion != gameData.ContentVersion)
@@ -1218,6 +1246,8 @@ namespace MallowSpellpack
             // 재접속과 사망 재시작은 즉시 사용 가능하다. Awake의 미정의 시각을 더하지 않는다.
             nextBolt = nextArea = nextEarth = 0;
             pausedBolt = pausedArea = pausedEarth = 0;
+            nextWind = nextLightning = pausedWind = pausedLightning = 0;
+            nextFlame = nextElectric = pausedFlame = pausedElectric = 0;
         }
 
         private PlayerSaveDto CaptureProgress()
@@ -1256,6 +1286,10 @@ namespace MallowSpellpack
                 WaterAutomatic = BoltAutomatic,
                 FireAutomatic = AreaAutomatic,
                 EarthAutomatic = EarthAutomatic,
+                WindAutomatic = WindAutomatic,
+                LightningAutomatic = LightningAutomatic,
+                FlameWallAutomatic = FlameWallAutomatic,
+                ElectricOrbAutomatic = ElectricOrbAutomatic,
                 // 기존 저장과의 호환을 위해 필드는 유지하되 세션의 대기 시간을 넘기지 않는다.
                 WaterCooldown = 0,
                 FireCooldown = 0,
