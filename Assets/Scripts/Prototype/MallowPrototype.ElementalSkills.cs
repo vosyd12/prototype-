@@ -227,12 +227,12 @@ namespace MallowSpellpack
             var flames = fire ? new SpriteRenderer[12] : null;
             if (fire)
                 for (int i = 0; i < flames.Length; i++)
-                    flames[i] = Visuals.Flame("WallFlame", root, Vector2.zero,
+                    flames[i] = Visuals.SkillFlame("WallFlame", root, Vector2.zero,
                         new Vector2(thickness, thickness * 1.8f), new Color(1, .45f, .03f), 10);
             for (int i = 0; i < arcCount; i++)
             {
-                shadows[i] = Visuals.Stroke("WindEdge", root, thickness * .42f, new Color(.08f, .48f, .42f), 7);
-                streaks[i] = Visuals.Stroke("WindStreak", root, thickness * .22f, new Color(.7f, 1f, .88f), 8);
+                shadows[i] = Visuals.SkillStroke("WindEdge", root, thickness * .42f, new Color(.08f, .48f, .42f), 7);
+                streaks[i] = Visuals.SkillStroke("WindStreak", root, thickness * .22f, new Color(.7f, 1f, .88f), 8);
             }
 
             float elapsed = 0, nextHit = 0;
@@ -310,14 +310,14 @@ namespace MallowSpellpack
                     float jitter = p == 0 || p == positions.Length - 1 ? 0 : (p % 2 == 0 ? 1 : -1) * .14f * size;
                     positions[p] = Vector2.Lerp(from, to, t) + sideways * jitter;
                 }
-                LineRenderer glow = Visuals.Stroke("LightningGlow", root, .16f * size, new Color(.87f, .48f, .05f), 24);
-                LineRenderer core = Visuals.Stroke("LightningCore", root, .055f * size, new Color(1f, 1f, .76f), 25);
+                LineRenderer glow = Visuals.SkillStroke("LightningGlow", root, .16f * size, new Color(.87f, .48f, .05f), 24);
+                LineRenderer core = Visuals.SkillStroke("LightningCore", root, .055f * size, new Color(1f, 1f, .76f), 25);
                 glow.positionCount = core.positionCount = positions.Length;
                 glow.SetPositions(positions);
                 core.SetPositions(positions);
                 lines.Add(glow);
                 lines.Add(core);
-                Visuals.Shape("LightningImpact", root, to, Vector2.one * .3f * size, new Color(1, .92f, .35f), 26);
+                Visuals.SkillShape("LightningImpact", root, to, Vector2.one * .3f * size, new Color(1, .92f, .35f), 26);
             }
             float elapsed = 0;
             const float duration = .24f;
@@ -342,9 +342,9 @@ namespace MallowSpellpack
         private IEnumerator FireAreaEffect(Vector2 center, float radius)
         {
             Transform root = CreateElementalEffect("FireAreaFlames", center);
-            SpriteRenderer scorch = Visuals.Shape("ScorchedGround", root, Vector2.zero,
+            SpriteRenderer scorch = Visuals.SkillShape("ScorchedGround", root, Vector2.zero,
                 Vector2.one * radius * 2, new Color(.32f, .12f, .05f, .55f), -6);
-            SpriteRenderer heat = Visuals.Shape("FireGlow", root, Vector2.zero,
+            SpriteRenderer heat = Visuals.SkillShape("FireGlow", root, Vector2.zero,
                 Vector2.one * radius * 1.9f, new Color(1, .35f, .03f, .35f), -5);
             const int flameCount = 18;
             var flames = new SpriteRenderer[flameCount];
@@ -352,15 +352,15 @@ namespace MallowSpellpack
             var positions = new Vector3[flameCount];
             var embers = new SpriteRenderer[8];
             for (int i = 0; i < embers.Length; i++)
-                embers[i] = Visuals.Shape("Ember", root, Vector2.zero,
+                embers[i] = Visuals.SkillShape("Ember", root, Vector2.zero,
                     Vector2.one * radius * .055f, new Color(1, .75f, .12f), 12);
             for (int i = 0; i < flameCount; i++)
             {
                 float angle = i * 137.5f * Mathf.Deg2Rad;
                 float distance = radius * Mathf.Sqrt((i + .5f) / flameCount) * .78f;
                 positions[i] = new Vector3(Mathf.Cos(angle) * distance, Mathf.Sin(angle) * distance, 0);
-                flames[i] = Visuals.Flame("Flame", root, positions[i], Vector2.one, new Color(1, .22f, .02f), 9);
-                cores[i] = Visuals.Flame("FlameCore", root, positions[i], Vector2.one, new Color(1, .88f, .28f), 10);
+                flames[i] = Visuals.SkillFlame("Flame", root, positions[i], Vector2.one, new Color(1, .22f, .02f), 9);
+                cores[i] = Visuals.SkillFlame("FlameCore", root, positions[i], Vector2.one, new Color(1, .88f, .28f), 10);
             }
 
             float elapsed = 0;

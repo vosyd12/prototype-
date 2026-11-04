@@ -10,7 +10,9 @@ namespace MallowSpellpack
         readonly Sprite square;
         readonly Texture2D flameTexture;
         readonly Sprite flame;
-        readonly Material material;
+        readonly Material actorMaterial;
+        readonly Material skillSpriteMaterial;
+        readonly Material skillLineMaterial;
         public PrototypeVisuals()
         {
             texture = new Texture2D(64, 64, TextureFormat.RGBA32, false);
@@ -24,7 +26,10 @@ namespace MallowSpellpack
                 }
             texture.SetPixels(pixels);
             texture.Apply();
-            circle = Sprite.Create(texture, new Rect(0, 0, 64, 64), Vector2.one * .5f, 64);
+            // Keep the generated alpha silhouette intact; do not trace an automatic tight mesh.
+            texture.wrapMode = TextureWrapMode.Clamp;
+            circle = Sprite.Create(texture, new Rect(0, 0, 64, 64), Vector2.one * .5f, 64,
+                0, SpriteMeshType.FullRect);
             squareTexture = new Texture2D(1, 1);
             squareTexture.SetPixel(0, 0, Color.white);
             squareTexture.Apply();
@@ -44,34 +49,58 @@ namespace MallowSpellpack
             flameTexture.SetPixels(flamePixels);
             flameTexture.Apply();
             flame = Sprite.Create(flameTexture, new Rect(0, 0, 32, 48), Vector2.one * .5f, 48);
-            material = new Material(Shader.Find("Sprites/Default"));
+            actorMaterial = CreateMaterial("Rendering/ActorSprite", "ActorSprites");
+            skillSpriteMaterial = CreateMaterial("Rendering/SkillSprite", "SkillSprites");
+            Shader lineShader = Resources.Load<Shader>("Rendering/SkillLine");
+            if (lineShader == null || !lineShader.isSupported)
+                throw new System.InvalidOperationException("Skill line shader is missing or unsupported.");
+            skillLineMaterial = new Material(lineShader) { name = "SkillLines" };
         }
-        public SpriteRenderer Shape(string name, Transform parent, Vector3 position, Vector2 scale,
+
+        private static Material CreateMaterial(string path, string name)
+        {
+            Material template = Resources.Load<Material>(path);
+            if (template == null || template.shader == null || !template.shader.isSupported)
+                throw new System.InvalidOperationException("Rendering material is missing or unsupported: " + path);
+            return new Material(template) { name = name };
+        }
+
+        public SpriteRenderer ActorShape(string name, Transform parent, Vector3 position, Vector2 scale,
             Color color, int order = 0, bool round = true)
+        {
+            return CreateSprite(name, parent, position, scale, color, order, round ? circle : square, actorMaterial);
+        }
+
+        public SpriteRenderer SkillShape(string name, Transform parent, Vector3 position, Vector2 scale,
+            Color color, int order = 0, bool round = true)
+        {
+            return CreateSprite(name, parent, position, scale, color, order, round ? circle : square, skillSpriteMaterial);
+        }
+
+        private static SpriteRenderer CreateSprite(string name, Transform parent, Vector3 position,
+            Vector2 scale, Color color, int order, Sprite sprite, Material material)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = position;
             go.transform.localScale = new Vector3(scale.x, scale.y, 1);
             var renderer = go.AddComponent<SpriteRenderer>();
-            renderer.sprite = round ? circle : square;
+            renderer.sprite = sprite;
             renderer.sharedMaterial = material;
             renderer.color = color;
             renderer.sortingOrder = order;
             return renderer;
         }
-        public SpriteRenderer Flame(string name, Transform parent, Vector3 position, Vector2 scale, Color color, int order)
+        public SpriteRenderer SkillFlame(string name, Transform parent, Vector3 position, Vector2 scale, Color color, int order)
         {
-            SpriteRenderer renderer = Shape(name, parent, position, scale, color, order);
-            renderer.sprite = flame;
-            return renderer;
+            return CreateSprite(name, parent, position, scale, color, order, flame, skillSpriteMaterial);
         }
-        public LineRenderer Stroke(string name, Transform parent, float width, Color color, int order)
+        public LineRenderer SkillStroke(string name, Transform parent, float width, Color color, int order)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var renderer = go.AddComponent<LineRenderer>();
-            renderer.sharedMaterial = material;
+            renderer.sharedMaterial = skillLineMaterial;
             renderer.useWorldSpace = false;
             renderer.startWidth = renderer.endWidth = width;
             renderer.startColor = renderer.endColor = color;
@@ -105,7 +134,9 @@ namespace MallowSpellpack
             Object.Destroy(squareTexture);
             Object.Destroy(flame);
             Object.Destroy(flameTexture);
-            Object.Destroy(material);
+            Object.Destroy(actorMaterial);
+            Object.Destroy(skillSpriteMaterial);
+            Object.Destroy(skillLineMaterial);
         }
     }
 }

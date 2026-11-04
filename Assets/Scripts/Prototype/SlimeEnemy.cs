@@ -52,40 +52,40 @@ namespace MallowSpellpack
         {
             if (visual != null)
                 return;
-            shadow = world.Visuals.Shape("Shadow", transform, new Vector3(0, -.27f, 0),
+            shadow = world.Visuals.ActorShape("Shadow", transform, new Vector3(0, -.27f, 0),
                 new Vector2(.85f, .25f), new Color(0, 0, 0, .18f), 2).transform;
             visual = new GameObject("HoppingVisual").transform;
             visual.SetParent(transform, false);
-            body = world.Visuals.Shape("Slime", visual, Vector3.zero, new Vector2(.78f, .65f), Color.white, 10);
+            body = world.Visuals.ActorShape("Slime", visual, Vector3.zero, new Vector2(.78f, .65f), Color.white, 10);
             for (int i = -1; i <= 1; i += 2)
-                world.Visuals.Shape("Eye", visual, new Vector3(.14f * i, .05f, 0),
+                world.Visuals.ActorShape("Eye", visual, new Vector3(.14f * i, .05f, 0),
                     new Vector2(.075f, .12f), new Color(.1f, .15f, .23f), 11);
             if (id == "swarm_slime")
                 for (int i = -1; i <= 1; i += 2)
-                    world.Visuals.Shape("SmallTip", visual, new Vector3(.22f * i, .28f, 0),
+                    world.Visuals.ActorShape("SmallTip", visual, new Vector3(.22f * i, .28f, 0),
                         new Vector2(.12f, .22f), new Color(.85f, 1, .9f), 9);
             if (id == "heavy_slime")
             {
-                world.Visuals.Shape("HeavyBand", visual, new Vector3(0, -.07f, 0),
+                world.Visuals.ActorShape("HeavyBand", visual, new Vector3(0, -.07f, 0),
                     new Vector2(.76f, .14f), new Color(.2f, .27f, .35f), 11, false);
-                world.Visuals.Shape("HeavyPlate", visual, new Vector3(0, .26f, 0),
+                world.Visuals.ActorShape("HeavyPlate", visual, new Vector3(0, .26f, 0),
                     new Vector2(.3f, .13f), new Color(.73f, .8f, .85f), 11, false);
             }
             if (boss)
             {
                 Color gold = new Color(1f, .77f, .18f);
-                world.Visuals.Shape("Crown", visual, new Vector3(0, .4f, 0), new Vector2(.5f, .12f), gold, 12, false);
+                world.Visuals.ActorShape("Crown", visual, new Vector3(0, .4f, 0), new Vector2(.5f, .12f), gold, 12, false);
                 for (int i = -1; i <= 1; i++)
-                    world.Visuals.Shape("CrownTip", visual, new Vector3(i * .19f, .51f, 0),
+                    world.Visuals.ActorShape("CrownTip", visual, new Vector3(i * .19f, .51f, 0),
                         new Vector2(.12f, .2f), gold, 12, false);
             }
-            healthTrack = world.Visuals.Shape("HealthTrack", transform, Vector3.zero, new Vector2(.7f, .06f),
+            healthTrack = world.Visuals.ActorShape("HealthTrack", transform, Vector3.zero, new Vector2(.7f, .06f),
                 new Color(.12f, .2f, .22f), 12, false).transform;
-            healthFill = world.Visuals.Shape("Health", transform, Vector3.zero, new Vector2(.7f, .06f),
+            healthFill = world.Visuals.ActorShape("Health", transform, Vector3.zero, new Vector2(.7f, .06f),
                 boss ? new Color(.95f, .35f, .3f) : new Color(.35f, .9f, .6f), 13, false).transform;
-            attackMark = world.Visuals.Shape("AttackMark", transform, Vector3.zero, Vector2.one,
+            attackMark = world.Visuals.ActorShape("AttackMark", transform, Vector3.zero, Vector2.one,
                 new Color(1, .2f, .08f, .18f), 3);
-            impact = world.Visuals.Shape("LandingImpact", transform, Vector3.zero, Vector2.one,
+            impact = world.Visuals.ActorShape("LandingImpact", transform, Vector3.zero, Vector2.one,
                 new Color(1, .8f, .3f, .3f), 4);
             attackMark.gameObject.SetActive(false);
             impact.gameObject.SetActive(false);

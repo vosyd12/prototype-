@@ -4,6 +4,8 @@
 
 ## 비정형 배낭
 
+툴팁의 입력/배치는 [구조·입력 흐름](../../기록/2026-11-04-INVENTORY_TOOLTIP_AND_SLIME_MESH.md), 현재 표시 내용은 [정보 간소화](기록/2026-11-04-TOOLTIP_CONTENT_SIMPLIFICATION.md)를 따른다. 기존 아이템 입력에서 표시용 부분 클래스로 연결하고 단일 패널/모서리 좌표 버퍼와 고정 4개 위치 후보, 인벤토리·영구 강화 Version을 사용한다. 이름/기본 효과와 펫 개별 성장만 표시하며 모델 상태나 저장 형식을 수정하지 않는다.
+
 사용자가 직사각형 제한 없이 최대 81칸을 요청해 `int[,]` 대신 `HashSet<Vector2Int>`로 개방 칸, `Dictionary<Vector2Int, int>`로 점유 ID를 관리한다. 보유/배치/부착 Dictionary와 Version/dirty 캐시는 유지한다. `Columns/Rows`는 외곽 범위이고 용량은 `UnlockedCount`다. 빈 구멍·음수 좌표·가로 9칸을 넘는 형태를 구별한다.
 
 `GrantBossExpansion`은 `min(2, 81-개방수-잔액)`을 지급한다. `Unlock`은 잔액·기존 칸·상하좌우 연결을 검사한 뒤 한 번 차감/개방한다. 기존 `Expand`/직사각형 생성 API는 호환용으로 남기고 실사용 보상은 새 칸 API만 호출한다.

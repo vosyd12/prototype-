@@ -39,15 +39,15 @@ namespace MallowSpellpack
             bonus = world.Player.Bonus;
             if (glow == null)
             {
-                glow = world.Visuals.Shape("Glow", transform, Vector3.zero, new Vector2(.33f, .33f), Color.white, 30);
-                core = world.Visuals.Shape("Core", transform, Vector3.zero, new Vector2(.13f, .13f), Color.white, 31);
+                glow = world.Visuals.SkillShape("Glow", transform, Vector3.zero, new Vector2(.33f, .33f), Color.white, 30);
+                core = world.Visuals.SkillShape("Core", transform, Vector3.zero, new Vector2(.13f, .13f), Color.white, 31);
             }
             glow.color = PrototypeVisuals.ElementColor(element);
             if (dischargeRadius > 0)
             {
                 glow.color = new Color(.18f, .68f, 1f);
                 if (electricAura == null)
-                    electricAura = world.Visuals.Shape("ElectricAura", transform, Vector3.zero, Vector2.one,
+                    electricAura = world.Visuals.SkillShape("ElectricAura", transform, Vector3.zero, Vector2.one,
                         new Color(.15f, .65f, 1, .1f), 29);
             }
             if (electricAura != null)

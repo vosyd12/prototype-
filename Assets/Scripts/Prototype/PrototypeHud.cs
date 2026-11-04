@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace MallowSpellpack
 {
-    public sealed class PrototypeHud : MonoBehaviour
+    public sealed partial class PrototypeHud : MonoBehaviour
     {
         MallowPrototype world;
         Canvas canvas;
@@ -96,6 +96,7 @@ namespace MallowSpellpack
             BuildSkills();
             BuildReset();
             BuildPermanent();
+            BuildInventoryTooltip();
             Resize();
             Refresh();
         }
@@ -237,7 +238,7 @@ namespace MallowSpellpack
             removeButton = Button("Remove", root, "↩", new Vector2(.5f, 1), new Vector2(-198, -496), new Vector2(48, PrototypeUi.CompactButtonHeight),
                 () => { world.RemoveEquipment(selectedItem); Refresh(); }, out _);
             Button("Deselect", root, "×", new Vector2(.5f, 1), new Vector2(198, -496), new Vector2(48, PrototypeUi.CompactButtonHeight),
-                () => { selectedItem = 0; Refresh(); }, out _);
+                () => { HideInventoryTooltip(); selectedItem = 0; Refresh(); }, out _);
             sellButton = Button("Sell", root, "판매 +10 G", new Vector2(.5f, 1), new Vector2(0, -496), new Vector2(212, PrototypeUi.CompactButtonHeight),
                 () => { saleItem = selectedItem; resetMode = 2; OpenMenu(resetPanel); }, out _);
             var storage = Panel("Storage", root, new Vector2(.5f, 1), new Vector2(0, -634), new Vector2(472, 168), new Color(.88f, .93f, .97f));
@@ -465,6 +466,7 @@ namespace MallowSpellpack
             {
                 Resize();
                 Refresh();
+                UpdateInventoryTooltip();
             }
         }
         void Resize()
@@ -603,56 +605,12 @@ namespace MallowSpellpack
             var selected = inventory.Find(selectedItem);
             if (!dragging)
                 inventoryDetails.text = selected == null ? ""
-                : $"<b>{selected.name}</b>\n" + ItemDescription(selected);
+                : $"<b>{selected.name}</b>\n" + (inventory.IsPlaced(selected.Id) ? "배치 중" : "보관 중");
             foreach (var tile in boardTiles)
                 tile.Value.color = tile.Key == selectedItem ? new Color(.72f, .88f, 1) : Color.white;
             if (!dragging && synergyGraphic != null)
                 synergyGraphic.Show(inventory, cellSize, selectedItem, boardOrigin: boardOrigin);
         }
-        string ItemDescription(EquipmentItem item)
-        {
-            if (item.Definition.Effect == EquipmentEffect.FeedPet)
-                return $"펫 공격력 영구 +{item.Definition.EffectValue:0} · 1개 소모";
-            if (item.Definition.Effect == EquipmentEffect.WeaponDamageLeft)
-            {
-                int target = world.Inventory.Position(item.Id, out Vector2Int p) ? world.Inventory.EffectTarget(item.Id, p) : 0;
-                return $"왼쪽 지팡이 기본 공격·스킬 피해 +{item.Definition.EffectValue:P0} · "
-                    + (target == 0 ? "왼쪽 지팡이 필요" : $"대상 효과 합산 {world.Inventory.WeaponBonus(target):P0}");
-            }
-            if (item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense)
-            {
-                int count = world.Inventory.Position(item.Id, out Vector2Int p) ? world.Inventory.EmptyNeighborCount(item.Id, p) : 0;
-                return $"상하좌우 빈칸 {count}개 · 방어 +{count * item.Definition.EffectValue:0} · 배낭 밖 제외";
-            }
-            if (item.Definition.Kind == EquipmentKind.Stone)
-            {
-                int target = world.Inventory.StoneTarget(item.Id);
-                return $"왼쪽 장비에 {ElementLabel(item.element)} +{item.elementalBonus * 100:0.#}%p · " + (target == 0 ? "연결 없음" : "대상에 적용");
-            }
-            if (item.Definition.Kind == EquipmentKind.Pet)
-                return $"직접 도약 · 1.5초 · 먹이 +{item.PetAttackBonus} · "
-                    + (world.Inventory.IsPlaced(item.Id) ? $"동행 물리 공격 {world.Inventory.PetAttack(world.Player.Stats.PhysicalMinimum, item.Id)}~{world.Inventory.PetAttack(world.Player.Stats.PhysicalMaximum, item.Id)}" : "배치한 펫은 모두 동행");
-            var parts = new List<string>();
-            var effect = world.Inventory.Attachment(item.Id);
-            if (item.attack != 0)
-                parts.Add($"공격 +{item.attack}");
-            if (item.health != 0)
-                parts.Add($"HP +{item.health}");
-            if (item.defense != 0)
-                parts.Add($"방어 +{item.defense}");
-            if (effect.water != 0)
-                parts.Add($"물 +{effect.water:P0}");
-            if (effect.fire != 0)
-                parts.Add($"불 +{effect.fire:P0}");
-            if (effect.lightning != 0)
-                parts.Add($"번개 +{effect.lightning:P0}");
-            if (effect.wind != 0)
-                parts.Add($"바람 +{effect.wind:P0}");
-            if (effect.earth != 0)
-                parts.Add($"땅 +{effect.earth:P0}");
-            return parts.Count > 0 ? string.Join(" · ", parts) : "추가 효과 없음";
-        }
-
         private static string ElementLabel(Element element)
         {
             switch (element)
@@ -673,6 +631,7 @@ namespace MallowSpellpack
         }
         void RebuildInventory()
         {
+            HideInventoryTooltip();
             var inventory = world.Inventory;
             for (int i = boardContent.childCount - 1; i >= 0; i--)
             {
@@ -822,6 +781,7 @@ namespace MallowSpellpack
         }
         public void BeginItemDrag(int id, bool placed, RectTransform source, PointerEventData data)
         {
+            HideInventoryTooltip();
             if (!InventoryOpen || world.CombatPaused || dragging)
                 return;
             var item = world.Inventory.Find(id);
@@ -922,6 +882,7 @@ namespace MallowSpellpack
         }
         void CancelDrag()
         {
+            HideInventoryTooltip();
             dragging = false;
             ShowFoodRequests(0);
             draggedId = 0;

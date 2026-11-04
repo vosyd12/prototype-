@@ -34,12 +34,12 @@ namespace MallowSpellpack
 
         public void Initialize(MallowPrototype world)
         {
-            world.Visuals.Shape("Shadow", transform, new Vector3(0, -.4f, 0), new Vector2(.9f, .25f), new Color(0, 0, 0, .16f), 3);
-            body = world.Visuals.Shape("Robe", transform, Vector3.zero, new Vector2(.85f, .95f), new Color(.32f, .35f, .8f), 20);
-            world.Visuals.Shape("Face", transform, new Vector3(0, .16f, 0), new Vector2(.52f, .48f), new Color(1f, .85f, .69f), 21);
+            world.Visuals.ActorShape("Shadow", transform, new Vector3(0, -.4f, 0), new Vector2(.9f, .25f), new Color(0, 0, 0, .16f), 3);
+            body = world.Visuals.ActorShape("Robe", transform, Vector3.zero, new Vector2(.85f, .95f), new Color(.32f, .35f, .8f), 20);
+            world.Visuals.ActorShape("Face", transform, new Vector3(0, .16f, 0), new Vector2(.52f, .48f), new Color(1f, .85f, .69f), 21);
             for (int i = -1; i <= 1; i += 2)
-                world.Visuals.Shape("Eye", transform, new Vector3(i * .11f, .19f, 0), new Vector2(.06f, .1f), new Color(.12f, .15f, .28f), 22);
-            facingMarker = world.Visuals.Shape("Facing", transform, Vector3.up * .8f, new Vector2(.13f, .3f), new Color(.98f, .76f, .2f), 23, false).transform;
+                world.Visuals.ActorShape("Eye", transform, new Vector3(i * .11f, .19f, 0), new Vector2(.06f, .1f), new Color(.12f, .15f, .28f), 22);
+            facingMarker = world.Visuals.ActorShape("Facing", transform, Vector3.up * .8f, new Vector2(.13f, .3f), new Color(.98f, .76f, .2f), 23, false).transform;
             permanent = world.Permanent;
             Recalculate(world.Inventory);
             state.SetHealth(MaxHealth);

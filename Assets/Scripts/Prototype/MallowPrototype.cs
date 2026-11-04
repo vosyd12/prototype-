@@ -301,10 +301,10 @@ namespace MallowSpellpack
             {
                 Player.LoadHealth(loadedProgress.Health);
             }
-            targetPreview = Visuals.Shape("AreaPreview", runtimeRoot, Vector3.zero,
+            targetPreview = Visuals.SkillShape("AreaPreview", runtimeRoot, Vector3.zero,
                 Vector2.one * (AreaRadius * 2), new Color(1, .45f, .2f, .24f), 5);
             targetPreview.gameObject.SetActive(false);
-            boltPreview = Visuals.Shape("BoltAimLine", runtimeRoot, Vector3.zero,
+            boltPreview = Visuals.SkillShape("BoltAimLine", runtimeRoot, Vector3.zero,
                 new Vector2(1, .065f), new Color(1f, .08f, .08f), 26, false);
             boltPreview.gameObject.SetActive(false);
             hud = gameObject.AddComponent<PrototypeHud>();
@@ -787,7 +787,7 @@ namespace MallowSpellpack
                         continue;
                     Vector3 position = new Vector3(p.x * width * .5f, p.y * length * .5f, 0);
                     positions.Add(position);
-                    tiles.Add(Visuals.Shape("GroundWave", root, position, new Vector2(width / 8, length / 8),
+                    tiles.Add(Visuals.SkillShape("GroundWave", root, position, new Vector2(width / 8, length / 8),
                         PrototypeVisuals.ElementColor(SkillElement(SkillId.Earthquake)), -4, false));
                 }
             float elapsed = 0;
@@ -1450,7 +1450,7 @@ namespace MallowSpellpack
         }
         public void FlashAt(Vector2 point, float radius, Color color, float duration)
         {
-            StartCoroutine(Fade(Visuals.Shape("Impact", runtimeRoot, point,
+            StartCoroutine(Fade(Visuals.SkillShape("Impact", runtimeRoot, point,
                 Vector2.one * radius * 2, color, 25), duration));
         }
         IEnumerator Fade(SpriteRenderer renderer, float duration)

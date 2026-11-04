@@ -33,18 +33,18 @@ namespace MallowSpellpack
             owner = world;
             attack = attackDefinition;
             transform.localScale = Vector3.one * BodyScale;
-            shadow = world.Visuals.Shape("Shadow", transform, new Vector3(0, -.27f),
+            shadow = world.Visuals.ActorShape("Shadow", transform, new Vector3(0, -.27f),
                 new Vector2(.85f, .25f), new Color(0, 0, 0, .18f), 18).transform;
             visual = new GameObject("HoppingVisual").transform;
             visual.SetParent(transform, false);
-            world.Visuals.Shape("PetSlime", visual, Vector3.zero, new Vector2(.78f, .65f),
+            world.Visuals.ActorShape("PetSlime", visual, Vector3.zero, new Vector2(.78f, .65f),
                 new Color(.43f, .85f, .56f), 19);
             for (int i = -1; i <= 1; i += 2)
-                world.Visuals.Shape("Eye", visual, new Vector3(.14f * i, .05f),
+                world.Visuals.ActorShape("Eye", visual, new Vector3(.14f * i, .05f),
                     new Vector2(.075f, .12f), PrototypeUi.Ink, 20);
-            mouth = world.Visuals.Shape("HungryMouth", visual, new Vector3(0, -.13f),
+            mouth = world.Visuals.ActorShape("HungryMouth", visual, new Vector3(0, -.13f),
                 new Vector2(.18f, .12f), new Color(.22f, .1f, .16f), 21).transform;
-            world.Visuals.Shape("Tongue", mouth, new Vector3(0, -.17f),
+            world.Visuals.ActorShape("Tongue", mouth, new Vector3(0, -.17f),
                 new Vector2(.7f, .35f), new Color(1, .54f, .62f), 22);
             gameObject.SetActive(false);
         }
