@@ -247,14 +247,16 @@ namespace MallowSpellpack
             Draw(height, squash);
         }
 
+        private SlimeElasticVisual elasticVisual;
         private void Draw(float height, float squash)
         {
             body.color = flash > 0 ? Color.white : color;
             UpdateHealthBar(height);
-            if (flash > 0 || attackFlash > 0)
-                squash += .18f;
+            // Hit feedback uses color/recoil, not another additive body compression.
             visual.localPosition = new Vector3(flash > 0 ? Mathf.Sin(flash * 95) * .045f : 0, height, 0);
-            visual.localScale = new Vector3(1 + squash, 1 - squash, 1);
+            visual.localScale = Vector3.one;
+            if (elasticVisual == null) elasticVisual = new SlimeElasticVisual(visual);
+            elasticVisual.Apply(squash);
             shadow.localScale = new Vector3(Mathf.Max(.25f, .85f - height * .3f), Mathf.Max(.08f, .25f - height * .08f), 1);
         }
 
@@ -275,8 +277,8 @@ namespace MallowSpellpack
 
         private bool ApplyAttack(MallowPrototype world)
         {
-            bool hit = world.Player.ReceiveDamage(CombatRules.Damage(ContactDamage, 1, Element,
-                new ElementValues(), new ElementValues(), world.Player.Defense), world);
+            bool hit = world.Player.ReceiveDamage(AttributeStats.IncomingDamage(ContactDamage,
+                world.Player.Stats.PhysicalDefense, world.Player.Stats.FlatDamageReduction), world);
             if (hit)
             {
                 ContactAttacks++;

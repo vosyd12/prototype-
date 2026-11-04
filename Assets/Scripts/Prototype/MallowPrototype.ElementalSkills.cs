@@ -102,7 +102,7 @@ namespace MallowSpellpack
             nextWind = Time.time + windRules.Cooldown;
             float size = SkillSize(SkillId.WindWall);
             StartCoroutine(WindWallEffect(windRules.Size * size, windRules.Range * size,
-                windRules.Duration, windRules.HitInterval, Player.Attack, SkillPower(SkillId.WindWall) * Player.DamageMultiplier, Player.Bonus));
+                windRules.Duration * (1 + Player.Stats.DurationPercent / 100f), windRules.HitInterval, Player.Snapshot(DamageType.Magical), SkillPower(SkillId.WindWall) * Player.DamageMultiplier, Player.Bonus));
             Notify("바람 벽 · 주변을 회전하며 공격");
             return true;
         }
@@ -137,7 +137,7 @@ namespace MallowSpellpack
             nextLightning = Time.time + lightningRules.Cooldown;
             var hit = new HashSet<ulong>();
             var points = new List<Vector2> { Player.transform.position };
-            int attack = Player.Attack;
+            AttackSnapshot attack = Player.Snapshot(DamageType.Magical);
             float size = SkillSize(SkillId.ChainLightning);
             float power = SkillPower(SkillId.ChainLightning) * Player.DamageMultiplier;
             ElementValues bonus = Player.Bonus;
@@ -216,7 +216,7 @@ namespace MallowSpellpack
         }
 
         private IEnumerator WindWallEffect(float radius, float thickness, float duration, float interval,
-            int attack, float power, ElementValues bonus, Element element = Element.Wind)
+            AttackSnapshot attack, float power, ElementValues bonus, Element element = Element.Wind)
         {
             Transform root = CreateElementalEffect(element == Element.Fire ? "FlameWall" : "WindWall", Player.transform.position);
             const int arcCount = 6, pointCount = 18;

@@ -13,9 +13,9 @@ namespace MallowSpellpack
         float fittedScale = -1;
         RectTransform viewport;
         GameObject modal;
-        Text levelText, resetText, timerText, previewText, titleText, confirmText;
+        Text levelText, timerText, previewText, titleText, confirmText;
         Image timerFill;
-        Button levelButton, resetButton, confirmButton, rerollButton, deleteButton, excludeButton;
+        Button levelButton, confirmButton, rerollButton, deleteButton, excludeButton;
         Text rerollText, deleteText, excludeText;
         readonly Button[] cards = new Button[3];
         readonly Text[] cardText = new Text[3];
@@ -38,9 +38,6 @@ namespace MallowSpellpack
             viewport = Rect("Portrait", canvas.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             levelButton = Button("LevelUp", viewport, new Vector2(.5f, 0), new Vector2(222, 592), PrototypeUi.MenuButtonSize,
                 () => world.BeginLevelUp(), out levelText);
-            resetButton = Button("Redistribute", viewport, new Vector2(.5f, 0), new Vector2(222, 516), PrototypeUi.MenuButtonSize,
-                () => world.OpenRedistributionMenu(), out resetText);
-            resetText.fontSize = 14;
             levelFont = Font.CreateDynamicFontFromOSFont(new[] { "Arial Rounded MT Bold", "Malgun Gothic", "Arial" }, 16);
             if (levelFont != null)
                 levelText.font = levelFont;
@@ -152,14 +149,11 @@ namespace MallowSpellpack
             SkillProgression progress = world.Skills;
             LevelUpRules rules = world.LevelBalance;
             levelButton.gameObject.SetActive(!world.InventoryOpen);
-            resetButton.gameObject.SetActive(!world.InventoryOpen);
             levelButton.interactable = world.CanLevelUp;
             levelButton.GetComponent<Image>().color = levelButton.interactable ? Blue : new Color(.87f, .91f, .95f);
             levelText.color = levelButton.interactable ? new Color(1, .93f, .7f) : PrototypeUi.Muted;
             levelButton.GetComponent<Outline>().effectColor = levelButton.interactable
                 ? new Color(.72f, .51f, .16f) : PrototypeUi.ButtonBorder;
-            resetText.text = "<size=24>↺</size>\n재분배";
-            resetButton.interactable = !world.CombatPaused && !world.InventoryOpen;
             modal.SetActive(progress.Choosing);
             if (!progress.Choosing)
                 return;

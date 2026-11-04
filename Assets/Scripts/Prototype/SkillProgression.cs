@@ -10,7 +10,7 @@ namespace MallowSpellpack
         FlameWall = 5, ElectricOrb = 6
     }
 
-    public enum SkillUpgradeType { Damage, Size, ProjectileCount }
+    public enum SkillUpgradeType { Damage, Size, ProjectileCount, Speed }
 
     public sealed class FusionRecipe
     {
@@ -237,6 +237,7 @@ namespace MallowSpellpack
                     DamageLevel = Enhancement(id, false),
                     SizeLevel = Enhancement(id, true),
                     ProjectileLevel = Enhancement(id, SkillUpgradeType.ProjectileCount),
+                    SpeedLevel = Enhancement(id, SkillUpgradeType.Speed),
                     Excluded = excluded.Contains(id)
                 };
             }
@@ -292,6 +293,11 @@ namespace MallowSpellpack
                     throw new System.IO.InvalidDataException("스킬 저장 ID/강화 단계가 올바르지 않습니다.");
                 }
 
+                if (state.SpeedLevel < 0 || state.SpeedLevel > UpgradeLimit(state.Id, SkillUpgradeType.Speed)
+                    || (schemaVersion < 9 && state.SpeedLevel != 0))
+                {
+                    throw new System.IO.InvalidDataException("스킬 속도 강화 저장이 올바르지 않습니다.");
+                }
                 if (state.ProjectileLevel < 0 || state.ProjectileLevel > UpgradeLimit(state.Id, SkillUpgradeType.ProjectileCount)
                     || (schemaVersion < 4 && (IsFusionSkill(state.Id) || state.ProjectileLevel != 0)))
                     throw new System.IO.InvalidDataException("합체/투사체 강화 저장 형식이 올바르지 않습니다.");
@@ -301,7 +307,7 @@ namespace MallowSpellpack
                     ranks[state.Id] = state.Rank;
                 }
 
-                enhancements[state.Id] = new[] { state.DamageLevel, state.SizeLevel, state.ProjectileLevel };
+                enhancements[state.Id] = new[] { state.DamageLevel, state.SizeLevel, state.ProjectileLevel, schemaVersion < 9 ? 0 : state.SpeedLevel };
                 if (state.Excluded)
                 {
                     excluded.Add(state.Id);
@@ -473,11 +479,13 @@ namespace MallowSpellpack
         public bool IsExcluded(SkillId id) => excluded.Contains(id);
         public int Enhancement(SkillId id, bool size) => Enhancement(id, size ? SkillUpgradeType.Size : SkillUpgradeType.Damage);
         public int Enhancement(SkillId id, SkillUpgradeType type) => enhancements.TryGetValue(id, out int[] values) ? values[(int)type] : 0;
-        public int UpgradeLimit(SkillId id, SkillUpgradeType type) => type == SkillUpgradeType.ProjectileCount
+        public int UpgradeLimit(SkillId id, SkillUpgradeType type) => type == SkillUpgradeType.Speed
+            ? (dataById.TryGetValue(id, out SkillDataDto speedData) ? speedData.SpeedUpgradeLimit : 0) : type == SkillUpgradeType.ProjectileCount
             ? (dataById.TryGetValue(id, out SkillDataDto data) ? data.ProjectileUpgradeLimit : 0) : MaxEnhancement;
         public int EnhancementCost(SkillId id, bool size) => EnhancementCost(id, size ? SkillUpgradeType.Size : SkillUpgradeType.Damage);
         public int EnhancementCost(SkillId id, SkillUpgradeType type) => (type == SkillUpgradeType.ProjectileCount
             ? dataById[id].ProjectileUpgradeCost : 20) * (Enhancement(id, type) + 1);
+        public float ProjectileSpeed(SkillId id) => dataById[id].ProjectileSpeed + Enhancement(id, SkillUpgradeType.Speed) * dataById[id].SpeedIncrease;
         public int ProjectileCount(SkillId id) => 1 + Enhancement(id, SkillUpgradeType.ProjectileCount);
         public float DamageMultiplier(SkillId id) => 1 + Enhancement(id, false) * .05f;
         public float SizeMultiplier(SkillId id) => 1 + Enhancement(id, true) * .05f;
@@ -493,7 +501,7 @@ namespace MallowSpellpack
             if (gold < required)
                 return false;
             if (!enhancements.TryGetValue(id, out int[] values))
-                enhancements[id] = values = new int[3];
+                enhancements[id] = values = new int[4];
             values[(int)type]++;
             cost = required;
             SpentEnhancementGold += cost;
@@ -677,6 +685,15 @@ namespace MallowSpellpack
             return true;
         }
         public bool CanRedistribute => !Choosing && (SkillChoices > 0 || SpentEnhancementGold > 0 || excluded.Count > 0);
+        public long ResetEnhancements()
+        {
+            long refund = SpentEnhancementGold;
+            enhancements.Clear();
+            SpentEnhancementGold = 0;
+            Version++;
+            return refund;
+        }
+
         public void Publish() => Changed?.Invoke();
     }
 }

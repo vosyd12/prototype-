@@ -108,10 +108,10 @@ namespace MallowSpellpack
             return true;
         }
 
-        public int PetAttack(int playerAttack)
+        public int PetAttack(int playerAttack, int petId = 0)
         {
             Rebuild();
-            EquipmentItem companion = Find(activePetId);
+            EquipmentItem companion = Find(petId == 0 ? activePetId : petId);
             if (companion == null)
                 return 0;
             long basis = Math.Max(1, (long)Math.Ceiling(playerAttack * .35d));

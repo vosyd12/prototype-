@@ -36,7 +36,7 @@ namespace MallowSpellpack
         {
             var go = new GameObject(boss ? "BossSlime" : id);
             go.SetActive(false);
-            go.transform.SetParent(runtimeRoot, false);
+            go.transform.SetParent(enemyPoolRoot, false);
             CreatedEnemyCount++;
             return go.AddComponent<SlimeEnemy>();
         }
@@ -61,6 +61,7 @@ namespace MallowSpellpack
                 return;
             string key = enemy.IsBoss ? "boss" : enemy.DefinitionId;
             enemy.ReturnToPool();
+            enemy.transform.SetParent(enemyPoolRoot, false);
             if (enemyPools.TryGetValue(key, out Queue<SlimeEnemy> pool) && pool.Count < (enemy.IsBoss ? 1 : MaxEnemies))
                 pool.Enqueue(enemy);
             else
@@ -79,6 +80,7 @@ namespace MallowSpellpack
             EnemyDefinitionDto definition = boss ? null : enemyDefinitions[id];
             EnemyStats stats = boss ? StageBalance.Stats(Stage, EnemyHealth, true)
                 : StageBalance.Stats(Stage, EnemyHealth, definition);
+            enemy.transform.SetParent(activeEnemiesRoot, true);
             enemy.transform.position = point;
             enemy.Initialize(this, element, stats.Health,
                 EnemySpeed * (boss ? 1 : definition.SpeedMultiplier), boss, stats.Gold, stats.Experience,

@@ -11,7 +11,8 @@ namespace MallowSpellpack
         private Transform visual, shadow, mouth;
         private SlimeEnemy target;
         private ulong targetSpawn;
-        private int itemId, damage;
+        private int itemId;
+        private AttackSnapshot damage;
         private float stateClock, cooldown, idleClock, fedClock;
         private Vector2 leapFrom, leapTarget;
         private EnemyActionState state;
@@ -48,6 +49,10 @@ namespace MallowSpellpack
             gameObject.SetActive(false);
         }
 
+        public int FormationIndex { get; set; }
+        private Vector2 FollowOffset => new Vector2((FormationIndex % 3 - 1) * .8f, -.7f - FormationIndex / 3 * .7f);
+        public void Bind(int id) { itemId = id; ResetAttack(); }
+
         public void ResetAttack()
         {
             target = null;
@@ -55,7 +60,7 @@ namespace MallowSpellpack
             stateClock = cooldown = idleClock = 0;
             state = EnemyActionState.Pursuit;
             if (owner != null && owner.Player != null)
-                transform.position = owner.ClampToArena((Vector2)owner.Player.transform.position + new Vector2(.75f, -.5f));
+                transform.position = owner.ClampToArena((Vector2)owner.Player.transform.position + FollowOffset);
             if (visual != null)
                 Draw();
         }
@@ -68,12 +73,6 @@ namespace MallowSpellpack
 
         public void Tick(float delta)
         {
-            int activeId = owner.Inventory.ActivePetId;
-            if (activeId != itemId)
-            {
-                itemId = activeId;
-                ResetAttack();
-            }
             gameObject.SetActive(itemId != 0);
             if (itemId == 0 || owner.CombatPaused || delta <= 0)
                 return;
@@ -84,7 +83,7 @@ namespace MallowSpellpack
             {
                 if (state == EnemyActionState.Pursuit)
                 {
-                    Vector2 desired = owner.ClampToArena((Vector2)owner.Player.transform.position + new Vector2(.75f, -.5f));
+                    Vector2 desired = owner.ClampToArena((Vector2)owner.Player.transform.position + FollowOffset);
                     transform.position = Vector2.MoveTowards(transform.position, desired, remaining * 4);
                     idleClock += remaining;
                     SlimeEnemy nearest = owner.NearestEnemy(transform.position);
@@ -93,7 +92,11 @@ namespace MallowSpellpack
                         break;
                     target = nearest;
                     targetSpawn = nearest.SpawnId;
-                    damage = owner.Inventory.PetAttack(owner.Player.Attack);
+                    damage = owner.Player.Snapshot(DamageType.Physical);
+                    damage.Minimum = owner.Inventory.PetAttack(damage.Minimum, itemId);
+                    damage.Maximum = owner.Inventory.PetAttack(damage.Maximum, itemId);
+                    damage.Minimum = AttributeStats.Clamp(damage.Minimum * (1 + owner.Player.Stats.PetDamagePercent / 100d));
+                    damage.Maximum = AttributeStats.Clamp(damage.Maximum * (1 + owner.Player.Stats.PetDamagePercent / 100d));
                     cooldown = AttackInterval;
                     state = EnemyActionState.Windup;
                     stateClock = 0;
@@ -138,6 +141,7 @@ namespace MallowSpellpack
 
         private bool ValidTarget() => target != null && target.Alive && target.SpawnId == targetSpawn;
 
+        private SlimeElasticVisual elasticVisual;
         private void Draw()
         {
             float height, squash;
@@ -153,8 +157,16 @@ namespace MallowSpellpack
                     : state == EnemyActionState.Airborne ? attack.Flight : attack.Recovery;
                 SlimeMotion.SampleAttack(state, stateClock / duration, attack.Height / BodyScale, out height, out squash);
             }
-            visual.localPosition = new Vector3(0, height);
-            visual.localScale = new Vector3(1 + squash, 1 - squash, 1);
+            float phase = state == EnemyActionState.Airborne ? Mathf.Clamp01(stateClock / attack.Flight)
+                : state == EnemyActionState.Recovery ? 1 - Mathf.Clamp01(stateClock / attack.Recovery) : 0;
+            float angle = FormationIndex * 2.399963f;
+            Vector2 separation = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (.32f + FormationIndex / 8 * .2f) * phase;
+            visual.localPosition = new Vector3(separation.x, height + separation.y);
+            shadow.localPosition = new Vector3(separation.x, -.27f + separation.y);
+
+            visual.localScale = Vector3.one;
+            if (elasticVisual == null) elasticVisual = new SlimeElasticVisual(visual);
+            elasticVisual.Apply(squash);
             shadow.localScale = new Vector3(Mathf.Max(.25f, .85f - height * .3f), Mathf.Max(.08f, .25f - height * .08f), 1);
             DrawMouth();
         }

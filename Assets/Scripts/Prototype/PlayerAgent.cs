@@ -47,16 +47,29 @@ namespace MallowSpellpack
         public void Recalculate(EquipmentInventory inventory)
         {
             DamageMultiplier = inventory.AttackDamageMultiplier;
+            inventory.Stats(out _, out _, out _, out ElementValues bonus);
+            Bonus = bonus;
+            state.SetStats(CalculateStats(inventory));
+            DamageMultiplier = 1 + (inventory.AttackDamageMultiplier - 1) * (1 + Stats.SynergyPercent / 100f);
+            inventory.SetPetCapacity(Stats.PetCapacity);
+        }
+
+        public CharacterStatsDto CalculateStats(EquipmentInventory inventory, UpgradeStat preview = UpgradeStat.Attack)
+        {
             inventory.Stats(out int attack, out int health, out int defense, out ElementValues bonus);
             CharacterStatsDto investment = permanent == null ? default : permanent.BonusStats;
-            state.SetStats(new CharacterStatsDto
-            {
-                Attack = Sum(BaseAttack, attack, investment.Attack),
-                MaxHealth = Sum(BaseHealth, health, investment.MaxHealth),
-                Defense = Sum(BaseDefense, defense, investment.Defense)
-            });
-            Bonus = bonus;
+            CharacterStatsDto stats = GameData.Current.Player;
+            stats.PhysicalMinimum = Sum(stats.PhysicalMinimum, attack, investment.Attack);
+            stats.PhysicalMaximum = Sum(stats.PhysicalMaximum, attack, investment.Attack);
+            stats.MagicalMinimum = Sum(stats.MagicalMinimum, attack, investment.Attack);
+            stats.MagicalMaximum = Sum(stats.MagicalMaximum, attack, investment.Attack);
+            stats.MaxHealth = Sum(BaseHealth, health, investment.MaxHealth);
+            stats.PhysicalDefense = Sum(stats.PhysicalDefense, defense, investment.Defense);
+            stats.MagicalDefense = Sum(stats.MagicalDefense, defense, investment.Defense);
+            return permanent == null ? AttributeStats.Normalize(stats) : permanent.Apply(stats, preview);
         }
+
+        public AttackSnapshot Snapshot(DamageType type) => AttackSnapshot.Capture(Stats, type);
 
         private static int Sum(int basis, int equipment, int investment)
         {
@@ -66,6 +79,11 @@ namespace MallowSpellpack
         public float DamageMultiplier { get; private set; } = 1;
 
         public void RestoreHealth(int amount) => state.RestoreHealth(amount);
+        public void PreserveHealthRatio(int oldHealth, int oldMaximum)
+        {
+            int health = (int)((long)Mathf.Max(0, oldHealth) * MaxHealth / Mathf.Max(1, oldMaximum));
+            state.SetHealth(oldHealth > 0 ? Mathf.Max(1, health) : 0);
+        }
         public void LoadHealth(int value) => state.SetHealth(Mathf.Max(1, value));
         public void Tick(MallowPrototype world, float delta)
         {
@@ -87,11 +105,11 @@ namespace MallowSpellpack
                     movement = -Facing;
                 else
                     movement = new Vector2(-Facing.y, Facing.x) * .45f;
-                Vector2 next = (Vector2)transform.position + movement * (MoveSpeed * delta);
+                Vector2 next = (Vector2)transform.position + movement * (MoveSpeed * (1 + Stats.MoveSpeedPercent / 100f) * delta);
                 transform.position = world.ClampToArena(next);
                 if (distance <= AttackRange && attackTimer <= 0)
                 {
-                    attackTimer = AttackInterval;
+                    attackTimer = AttackInterval / (1 + Stats.AttackSpeedPercent / 100f);
                     world.FireBolt(Facing, Element.Neutral, .65f, 0, 9f);
                 }
             }

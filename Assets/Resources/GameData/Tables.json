@@ -1,14 +1,29 @@
 {
-    "SchemaVersion": 2,
-    "ContentVersion": "2026-11-03.4",
-    "SourceHash": "25cc31f877b507012cc3cd12e069f4f6adf95a8e826fe5e59a4c73da8d6af901",
+    "SchemaVersion": 3,
+    "ContentVersion": "2026-11-04.4",
+    "SourceHash": "19d3008c0df2fd628c6d0f33f075e6ef42aab44688cb657033a2eab5caac02af",
     "DrawPrice": 30,
-    "HealOnHealthUpgrade": true,
+    "HealOnHealthUpgrade": false,
     "RestoreBossBattle": false,
     "Player": {
         "Attack": 12,
         "MaxHealth": 100,
-        "Defense": 0
+        "Defense": 0,
+        "PhysicalMinimum": 10,
+        "PhysicalMaximum": 12,
+        "MagicalMinimum": 10,
+        "MagicalMaximum": 12,
+        "PhysicalDefense": 0,
+        "MagicalDefense": 0,
+        "AttackSpeedPercent": 0,
+        "MoveSpeedPercent": 0,
+        "CriticalChance": 0,
+        "CriticalDamage": 150,
+        "FlatDamageReduction": 0,
+        "PetCapacity": 1,
+        "DurationPercent": 0,
+        "PetDamagePercent": 0,
+        "SynergyPercent": 0
     },
     "Enemy": {
         "Health": 32,
@@ -163,7 +178,10 @@
             "RequiredRank": 0,
             "ProjectileUpgradeLimit": 0,
             "ProjectileUpgradeCost": 0,
-            "FanAngle": 0.0
+            "FanAngle": 0.0,
+            "ProjectileSpeed": 0.0,
+            "SpeedIncrease": 0.0,
+            "SpeedUpgradeLimit": 0
         },
         {
             "Id": 1,
@@ -182,7 +200,10 @@
             "RequiredRank": 0,
             "ProjectileUpgradeLimit": 0,
             "ProjectileUpgradeCost": 0,
-            "FanAngle": 0.0
+            "FanAngle": 0.0,
+            "ProjectileSpeed": 0.0,
+            "SpeedIncrease": 0.0,
+            "SpeedUpgradeLimit": 0
         },
         {
             "Id": 2,
@@ -201,7 +222,10 @@
             "RequiredRank": 0,
             "ProjectileUpgradeLimit": 0,
             "ProjectileUpgradeCost": 0,
-            "FanAngle": 0.0
+            "FanAngle": 0.0,
+            "ProjectileSpeed": 0.0,
+            "SpeedIncrease": 0.0,
+            "SpeedUpgradeLimit": 0
         },
         {
             "Id": 3,
@@ -220,7 +244,10 @@
             "RequiredRank": 0,
             "ProjectileUpgradeLimit": 0,
             "ProjectileUpgradeCost": 0,
-            "FanAngle": 0.0
+            "FanAngle": 0.0,
+            "ProjectileSpeed": 0.0,
+            "SpeedIncrease": 0.0,
+            "SpeedUpgradeLimit": 0
         },
         {
             "Id": 4,
@@ -239,7 +266,10 @@
             "RequiredRank": 0,
             "ProjectileUpgradeLimit": 0,
             "ProjectileUpgradeCost": 0,
-            "FanAngle": 0.0
+            "FanAngle": 0.0,
+            "ProjectileSpeed": 0.0,
+            "SpeedIncrease": 0.0,
+            "SpeedUpgradeLimit": 0
         },
         {
             "Id": 5,
@@ -258,7 +288,10 @@
             "RequiredRank": 5,
             "ProjectileUpgradeLimit": 0,
             "ProjectileUpgradeCost": 0,
-            "FanAngle": 0.0
+            "FanAngle": 0.0,
+            "ProjectileSpeed": 0.0,
+            "SpeedIncrease": 0.0,
+            "SpeedUpgradeLimit": 0
         },
         {
             "Id": 6,
@@ -277,11 +310,15 @@
             "RequiredRank": 5,
             "ProjectileUpgradeLimit": 4,
             "ProjectileUpgradeCost": 60,
-            "FanAngle": 50.0
+            "FanAngle": 50.0,
+            "ProjectileSpeed": 6.0,
+            "SpeedIncrease": 1.0,
+            "SpeedUpgradeLimit": 5
         }
     ],
     "Equipment": [
         {
+            "SellPrice": 10,
             "Id": "staff",
             "Name": "지팡이",
             "Width": 1,
@@ -296,6 +333,7 @@
             "EffectValue": 0.0
         },
         {
+            "SellPrice": 10,
             "Id": "slime",
             "Name": "슬라임 펫",
             "Width": 2,
@@ -310,6 +348,7 @@
             "EffectValue": 0.0
         },
         {
+            "SellPrice": 10,
             "Id": "shoes",
             "Name": "신발",
             "Width": 2,
@@ -324,6 +363,7 @@
             "EffectValue": 0.0
         },
         {
+            "SellPrice": 10,
             "Id": "water",
             "Name": "물속성석",
             "Width": 1,
@@ -338,6 +378,7 @@
             "EffectValue": 0.0
         },
         {
+            "SellPrice": 10,
             "Id": "fire",
             "Name": "불속성석",
             "Width": 1,
@@ -352,6 +393,7 @@
             "EffectValue": 0.0
         },
         {
+            "SellPrice": 10,
             "Id": "catalyst",
             "Name": "마력 촉매",
             "Width": 1,
@@ -366,6 +408,7 @@
             "EffectValue": 0.10000000149011612
         },
         {
+            "SellPrice": 10,
             "Id": "pet_food",
             "Name": "펫 간식",
             "Width": 1,
@@ -380,6 +423,7 @@
             "EffectValue": 1.0
         },
         {
+            "SellPrice": 10,
             "Id": "guard_charm",
             "Name": "수호 부적",
             "Width": 1,
@@ -401,7 +445,22 @@
             "BaseCost": 20,
             "CostIncrement": 10,
             "Increase": 2,
-            "MaximumLevel": 0
+            "MaximumLevel": 0,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
         },
         {
             "Stat": 1,
@@ -409,7 +468,22 @@
             "BaseCost": 20,
             "CostIncrement": 10,
             "Increase": 10,
-            "MaximumLevel": 0
+            "MaximumLevel": 0,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
         },
         {
             "Stat": 2,
@@ -417,7 +491,278 @@
             "BaseCost": 30,
             "CostIncrement": 15,
             "Increase": 1,
-            "MaximumLevel": 0
+            "MaximumLevel": 0,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 3,
+            "Name": "힘",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 500,
+            "PhysicalMinimumIncrease": 1,
+            "PhysicalMaximumIncrease": 1,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 4,
+            "Name": "민첩",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 100,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 1,
+            "CriticalChanceIncrease": 1,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 5,
+            "Name": "지능",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 500,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 1,
+            "MagicalMaximumIncrease": 1,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 6,
+            "Name": "인내",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 500,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 5,
+            "PhysicalDefenseIncrease": 1,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 5,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 7,
+            "Name": "애정",
+            "BaseCost": 500,
+            "CostIncrement": 500,
+            "Increase": 0,
+            "MaximumLevel": 8,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 1,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 8,
+            "Name": "지혜",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 100,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 1,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 9,
+            "Name": "숙련",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 100,
+            "PhysicalMinimumIncrease": 1,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 1,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 10,
+            "Name": "지속력",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 100,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 1,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 11,
+            "Name": "유대",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 100,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 1,
+            "SynergyIncrease": 0
+        },
+        {
+            "Stat": 12,
+            "Name": "공명",
+            "BaseCost": 20,
+            "CostIncrement": 10,
+            "Increase": 0,
+            "MaximumLevel": 100,
+            "PhysicalMinimumIncrease": 0,
+            "PhysicalMaximumIncrease": 0,
+            "MagicalMinimumIncrease": 0,
+            "MagicalMaximumIncrease": 0,
+            "HealthIncrease": 0,
+            "PhysicalDefenseIncrease": 0,
+            "MagicalDefenseIncrease": 0,
+            "AttackSpeedIncrease": 0,
+            "CriticalChanceIncrease": 0,
+            "FlatReductionIncrease": 0,
+            "FlatReductionEveryLevels": 1,
+            "PetCapacityIncrease": 0,
+            "DurationIncrease": 0,
+            "PetDamageIncrease": 0,
+            "SynergyIncrease": 1
+        }
+    ],
+    "CandidateStats": [
+        {
+            "Id": 0,
+            "Name": "최소 공격",
+            "Minimum": -100000,
+            "Maximum": 100000
+        },
+        {
+            "Id": 1,
+            "Name": "지속력",
+            "Minimum": -90,
+            "Maximum": 300
+        },
+        {
+            "Id": 2,
+            "Name": "유대",
+            "Minimum": -100,
+            "Maximum": 1000
+        },
+        {
+            "Id": 3,
+            "Name": "공명",
+            "Minimum": -100,
+            "Maximum": 300
         }
     ]
 }

@@ -15,11 +15,8 @@ namespace MallowSpellpack
 
         public void SetStats(CharacterStatsDto stats)
         {
-            stats.Attack = Math.Max(0, stats.Attack);
-            stats.MaxHealth = Math.Max(1, stats.MaxHealth);
-            stats.Defense = Math.Max(0, stats.Defense);
-            Stats = stats;
-            Health = Math.Min(Health, stats.MaxHealth);
+            Stats = AttributeStats.Normalize(stats);
+            Health = Math.Min(Health, Stats.MaxHealth);
         }
 
         public void SetHealth(int health)

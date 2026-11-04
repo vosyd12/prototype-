@@ -9,7 +9,8 @@ namespace MallowSpellpack
         MallowPrototype world;
         Vector2 direction;
         float speed, life, hitRadius;
-        int damageAttack, pierces;
+        AttackSnapshot damageAttack;
+        int pierces;
         float power;
         float dischargeRadius, visualSize;
         Element element;
@@ -29,10 +30,12 @@ namespace MallowSpellpack
             life = maximumDistance > 0 ? maximumDistance / Mathf.Max(.01f, speed) : Lifetime;
             hit.Clear();
             dischargeRadius = electricRadius;
+            sizeMultiplier = Mathf.Max(.1f, sizeMultiplier);
             visualSize = sizeMultiplier;
+            transform.localScale = Vector3.one * sizeMultiplier;
             flying = true;
             hitRadius = HitRadius * Mathf.Max(.1f, sizeMultiplier);
-            damageAttack = world.Player.Attack;
+            damageAttack = world.Player.Snapshot(DamageType.Magical);
             bonus = world.Player.Bonus;
             if (glow == null)
             {
@@ -50,16 +53,16 @@ namespace MallowSpellpack
             if (electricAura != null)
             {
                 electricAura.gameObject.SetActive(dischargeRadius > 0);
-                electricAura.transform.localScale = Vector2.one * dischargeRadius * 2;
+                electricAura.transform.localScale = Vector2.one * dischargeRadius * 2 / sizeMultiplier;
             }
-            glow.transform.localScale = Vector2.one * (.33f * sizeMultiplier);
-            core.transform.localScale = Vector2.one * (.13f * sizeMultiplier);
+            glow.transform.localScale = Vector2.one * (.33f);
+            core.transform.localScale = Vector2.one * (.13f);
         }
         void Update() => Tick(Time.deltaTime);
 
         public void SetDamageSnapshot(int attack, float multiplier, ElementValues elementalBonus)
         {
-            damageAttack = attack;
+            damageAttack = new AttackSnapshot { Minimum = attack, Maximum = attack, CriticalDamage = 150 };
             power = multiplier;
             bonus = elementalBonus;
         }

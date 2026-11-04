@@ -143,6 +143,7 @@ namespace MallowSpellpack.Editor
                 lastError = null;
                 return true;
             }
+
             catch (Exception exception)
             {
                 if (force || lastError != exception.Message)
@@ -154,6 +155,7 @@ namespace MallowSpellpack.Editor
 
                 return false;
             }
+
             finally
             {
                 importing = false;
@@ -232,7 +234,7 @@ namespace MallowSpellpack.Editor
                 var inputSheets = new HashSet<string>
                 {
                     "Settings", "Equipment", "Skills", "SkillLevels", "PermanentUpgrades",
-                    "Enemies", "EnemyAttacks", "EnemySpawns"
+                    "Enemies", "EnemyAttacks", "EnemySpawns", "CandidateStats"
                 };
                 foreach (XElement sheet in Xml(archive, "xl/workbook.xml").Descendants(main + "sheet"))
                 {
@@ -278,6 +280,9 @@ namespace MallowSpellpack.Editor
                 {
                     "Game.SchemaVersion", "Game.ContentVersion", "Game.DrawPrice", "Game.HealOnHealthUpgrade", "Game.RestoreBossBattle",
                     "Player.Attack", "Player.MaxHealth", "Player.Defense", "Enemy.Health", "Enemy.Speed", "Enemy.SpawnInterval",
+                    "Player.PhysicalMinimum", "Player.PhysicalMaximum", "Player.MagicalMinimum", "Player.MagicalMaximum",
+                    "Player.PhysicalDefense", "Player.MagicalDefense", "Player.AttackSpeedPercent", "Player.MoveSpeedPercent",
+                    "Player.CriticalChance", "Player.CriticalDamage", "Player.FlatDamageReduction", "Player.PetCapacity",
                     "Stage.FirstBossKills", "Stage.KillsPerStage", "Stage.BossIntroDuration", "Stage.EnemyAttack", "Stage.EnemyGold",
                     "Stage.HealthGrowth", "Stage.AttackGrowth", "Stage.RewardGrowth", "Stage.BossHealthMultiplier",
                     "Stage.BossAttackMultiplier", "Stage.BossRewardMultiplier", "LevelUp.FirstExperienceCost",
@@ -296,6 +301,7 @@ namespace MallowSpellpack.Editor
                 tables.Equipment = Objects<EquipmentDataDto>(sheets, "Equipment");
                 tables.Skills = Objects<SkillDataDto>(sheets, "Skills");
                 tables.Upgrades = Objects<UpgradeDefinitionDto>(sheets, "PermanentUpgrades");
+                tables.CandidateStats = Objects<CandidateStatDefinitionDto>(sheets, "CandidateStats");
                 tables.Enemies = Objects<EnemyDefinitionDto>(sheets, "Enemies");
                 tables.EnemyAttacks = Objects<EnemyAttackDto>(sheets, "EnemyAttacks");
                 tables.EnemySpawns = Objects<EnemySpawnDto>(sheets, "EnemySpawns");

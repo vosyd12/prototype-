@@ -62,9 +62,15 @@ namespace MallowSpellpack
 
         public static void Validate(GameTablesDto data)
         {
-            Require(data != null && data.SchemaVersion == 2, "게임 수치 SchemaVersion은 2여야 합니다.");
+            Require(data != null && data.SchemaVersion == 3, "게임 수치 SchemaVersion은 3이어야 합니다.");
             Require(!string.IsNullOrWhiteSpace(data.ContentVersion), "ContentVersion이 필요합니다.");
             Require(data.Player.Attack > 0 && data.Player.MaxHealth > 0 && data.Player.Defense >= 0, "Player 기본 능력치가 올바르지 않습니다.");
+            Require(data.Player.PhysicalMinimum > 0 && data.Player.PhysicalMaximum >= data.Player.PhysicalMinimum
+                && data.Player.MagicalMinimum > 0 && data.Player.MagicalMaximum >= data.Player.MagicalMinimum
+                && data.Player.PhysicalDefense >= 0 && data.Player.MagicalDefense >= 0
+                && data.Player.CriticalChance >= 0 && data.Player.CriticalChance <= 100
+                && data.Player.CriticalDamage >= 100 && data.Player.AttackSpeedPercent >= 0
+                && data.Player.MoveSpeedPercent >= 0 && data.Player.PetCapacity == 1, "확장 Player 기본 능력치가 올바르지 않습니다.");
             Require(data.Enemy != null && data.Enemy.Health > 0 && Positive(data.Enemy.Speed) && Positive(data.Enemy.SpawnInterval), "Enemy 수치가 올바르지 않습니다.");
             Require(data.Stage != null && data.Stage.FirstBossKills > 0 && data.Stage.KillsPerStage >= 0
                 && data.Stage.EnemyAttack >= 0 && data.Stage.EnemyGold >= 0 && Positive(data.Stage.BossIntroDuration), "Stage 수치가 올바르지 않습니다.");
@@ -101,6 +107,13 @@ namespace MallowSpellpack
                         "승인된 합체 조합과 일치하지 않습니다.");
                 }
                 if (skill.Id == SkillId.ElectricOrb)
+                    Require(Positive(skill.ProjectileSpeed) && Positive(skill.SpeedIncrease)
+                        && skill.SpeedUpgradeLimit > 0 && skill.SpeedUpgradeLimit <= 10,
+                        "전기 물방울 속도/증가량/상한이 올바르지 않습니다.");
+                else
+                    Require(skill.ProjectileSpeed == 0 && skill.SpeedIncrease == 0 && skill.SpeedUpgradeLimit == 0,
+                        "속도 강화는 전기 물방울에만 적용합니다.");
+                if (skill.Id == SkillId.ElectricOrb)
                     Require(skill.Element == Element.Lightning && Positive(skill.ChainRange)
                         && skill.ProjectileUpgradeLimit >= 1 && skill.ProjectileUpgradeLimit <= 8
                         && skill.ProjectileUpgradeCost > 0 && Positive(skill.FanAngle) && skill.FanAngle <= 120,
@@ -117,7 +130,7 @@ namespace MallowSpellpack
             foreach (EquipmentDataDto item in data.Equipment)
             {
                 Require(item != null && ValidId(item.Id) && equipmentIds.Add(item.Id), "Equipment ID는 소문자/숫자/_/-로 고유하게 입력하세요.");
-                Require(!string.IsNullOrWhiteSpace(item.Name) && item.Width >= 1 && item.Width <= 9
+                Require(!string.IsNullOrWhiteSpace(item.Name) && item.SellPrice > 0 && item.SellPrice < data.DrawPrice && item.Width >= 1 && item.Width <= 9
                     && item.Height >= 1 && item.Height <= 9 && item.Attack >= 0 && item.Health >= 0 && item.Defense >= 0
                     && NonNegative(item.ElementalBonus) && Enum.IsDefined(typeof(EquipmentKind), item.Kind)
                     && Enum.IsDefined(typeof(Element), item.Element) && Enum.IsDefined(typeof(EquipmentEffect), item.Effect)
@@ -136,14 +149,36 @@ namespace MallowSpellpack
                 Require(equipmentIds.Contains(required), "기본 Equipment ID가 없습니다: " + required);
             }
 
-            Require(data.Upgrades != null && data.Upgrades.Length == 3, "Upgrades에는 능력치 3종이 필요합니다.");
+            Require(data.Upgrades != null && data.Upgrades.Length == 13, "Upgrades에는 기존 투자 3종과 구매 항목 10종이 필요합니다.");
             var stats = new HashSet<UpgradeStat>();
             foreach (UpgradeDefinitionDto upgrade in data.Upgrades)
             {
                 Require(upgrade != null && Enum.IsDefined(typeof(UpgradeStat), upgrade.Stat) && stats.Add(upgrade.Stat), "Upgrades Stat 누락 또는 중복입니다.");
                 Require(!string.IsNullOrWhiteSpace(upgrade.Name) && upgrade.BaseCost > 0 && upgrade.CostIncrement >= 0
-                    && upgrade.Increase > 0 && upgrade.MaximumLevel >= 0, "Upgrades 수치가 올바르지 않습니다.");
+                    && upgrade.Increase >= 0 && upgrade.MaximumLevel >= 0
+                    && upgrade.PhysicalMinimumIncrease >= 0 && upgrade.PhysicalMaximumIncrease >= 0
+                    && upgrade.MagicalMinimumIncrease >= 0 && upgrade.MagicalMaximumIncrease >= 0
+                    && upgrade.HealthIncrease >= 0 && upgrade.PhysicalDefenseIncrease >= 0 && upgrade.MagicalDefenseIncrease >= 0
+                    && upgrade.AttackSpeedIncrease >= 0 && upgrade.CriticalChanceIncrease >= 0
+                    && upgrade.FlatReductionIncrease >= 0 && upgrade.FlatReductionEveryLevels > 0
+                    && upgrade.PetCapacityIncrease >= 0 && upgrade.DurationIncrease >= 0
+                    && upgrade.PetDamageIncrease >= 0 && upgrade.SynergyIncrease >= 0, "Upgrades 수치가 올바르지 않습니다.");
+                bool grows = upgrade.PhysicalMaximumIncrease > 0 || upgrade.MagicalMaximumIncrease > 0
+                    || upgrade.HealthIncrease > 0 || upgrade.PhysicalDefenseIncrease > 0 || upgrade.MagicalDefenseIncrease > 0
+                    || upgrade.AttackSpeedIncrease > 0 || upgrade.CriticalChanceIncrease > 0
+                    || upgrade.FlatReductionIncrease > 0 || upgrade.PetCapacityIncrease > 0
+                    || upgrade.PhysicalMinimumIncrease > 0 || upgrade.MagicalMinimumIncrease > 0
+                    || upgrade.DurationIncrease > 0 || upgrade.PetDamageIncrease > 0 || upgrade.SynergyIncrease > 0;
+                Require(upgrade.Stat <= UpgradeStat.Defense ? upgrade.Increase > 0 : grows,
+                    "강화에 유효한 증가 효과가 필요합니다: " + upgrade.Stat);
             }
+            Require(data.CandidateStats != null && data.CandidateStats.Length == 4, "후보 스탯 4종 정의가 필요합니다.");
+            var candidates = new HashSet<CandidateStat>();
+            foreach (CandidateStatDefinitionDto candidate in data.CandidateStats)
+                Require(candidate != null && Enum.IsDefined(typeof(CandidateStat), candidate.Id)
+                    && candidates.Add(candidate.Id) && !string.IsNullOrWhiteSpace(candidate.Name)
+                    && candidate.Minimum <= 0 && candidate.Maximum >= 0 && candidate.Minimum < candidate.Maximum,
+                    "후보 스탯 ID/범위가 올바르지 않습니다.");
         }
 
         private static void ValidateEnemies(GameTablesDto data)

@@ -566,7 +566,15 @@ namespace MallowSpellpack.Editor
             inventory.Place(staff, 0, 0);
             inventory.Place(water, 1, 0);
             var permanent = new PermanentProgression(game.Upgrades);
-            permanent.TryBuy(UpgradeStat.Attack, 10000, out _);
+            permanent.TryBuy(UpgradeStat.Strength, 10000, out _);
+            UpgradeStateDto[] upgrades = permanent.Capture();
+            if (version < 7)
+            {
+                upgrades = Array.FindAll(upgrades, entry => entry.Stat <= UpgradeStat.Defense);
+                Array.Find(upgrades, entry => entry.Stat == UpgradeStat.Attack).Level = 1;
+            }
+            else if (version == 7)
+                upgrades = Array.FindAll(upgrades, entry => entry.Stat <= UpgradeStat.Affection);
             SkillProgressDto skills = new SkillProgression(game.LevelUp, true).Capture(game.LevelUp, 100);
             skills.Level = 3;
             skills.RequiredExperience = game.LevelUp.NextCost(game.LevelUp.NextCost(game.LevelUp.FirstExperienceCost));
@@ -588,7 +596,7 @@ namespace MallowSpellpack.Editor
                 Stage = 2, StageKills = 4, TotalKills = 31, WaterAutomatic = true, FireAutomatic = true,
                 WaterCooldown = .5f, FireCooldown = 1.5f, Columns = 3, Rows = 3,
                 Equipment = inventory.Capture(), UnlockedCells = inventory.CaptureShape(),
-                ExpansionCredits = inventory.ExpansionCredits, Upgrades = permanent.Capture(), Skills = skills
+                ExpansionCredits = inventory.ExpansionCredits, Upgrades = upgrades, Skills = skills
             };
         }
 

@@ -8,6 +8,19 @@ namespace MallowSpellpack
         public int Attack;
         public int MaxHealth;
         public int Defense;
+        public int PhysicalMinimum;
+        public int PhysicalMaximum;
+        public int MagicalMinimum;
+        public int MagicalMaximum;
+        public int PhysicalDefense;
+        public int MagicalDefense;
+        public int AttackSpeedPercent;
+        public int MoveSpeedPercent;
+        public int CriticalChance;
+        public int CriticalDamage;
+        public int FlatDamageReduction;
+        public int PetCapacity;
+        public int DurationPercent, PetDamagePercent, SynergyPercent;
     }
 
     [Serializable]
@@ -78,11 +91,15 @@ namespace MallowSpellpack
         public int ProjectileUpgradeLimit;
         public int ProjectileUpgradeCost;
         public float FanAngle;
+        public float ProjectileSpeed;
+        public float SpeedIncrease;
+        public int SpeedUpgradeLimit;
     }
 
     [Serializable]
     public sealed class EquipmentDataDto
     {
+        public int SellPrice = 10;
         public string Id;
         public string Name;
         public int Width;
@@ -101,7 +118,12 @@ namespace MallowSpellpack
     {
         Attack = 0,
         MaxHealth = 1,
-        Defense = 2
+        Defense = 2,
+        Strength = 3,
+        Dexterity = 4,
+        Intelligence = 5,
+        Endurance = 6,
+        Affection = 7, Wisdom = 8, Mastery = 9, Persistence = 10, Bond = 11, Resonance = 12
     }
 
     [Serializable]
@@ -113,12 +135,25 @@ namespace MallowSpellpack
         public int CostIncrement;
         public int Increase;
         public int MaximumLevel;
+        public int PhysicalMinimumIncrease;
+        public int PhysicalMaximumIncrease;
+        public int MagicalMinimumIncrease;
+        public int MagicalMaximumIncrease;
+        public int HealthIncrease;
+        public int PhysicalDefenseIncrease;
+        public int MagicalDefenseIncrease;
+        public int AttackSpeedIncrease;
+        public int CriticalChanceIncrease;
+        public int FlatReductionIncrease;
+        public int FlatReductionEveryLevels = 1;
+        public int PetCapacityIncrease;
+        public int DurationIncrease, PetDamageIncrease, SynergyIncrease;
     }
 
     [Serializable]
     public sealed class GameTablesDto
     {
-        public int SchemaVersion = 2;
+        public int SchemaVersion = 3;
         public string ContentVersion;
         public string SourceHash;
         public int DrawPrice = 30;
@@ -134,6 +169,7 @@ namespace MallowSpellpack
         public SkillDataDto[] Skills;
         public EquipmentDataDto[] Equipment;
         public UpgradeDefinitionDto[] Upgrades;
+        public CandidateStatDefinitionDto[] CandidateStats;
     }
 
     [Serializable]
@@ -144,6 +180,7 @@ namespace MallowSpellpack
         public int DamageLevel;
         public int SizeLevel;
         public int ProjectileLevel;
+        public int SpeedLevel;
         public bool Excluded;
     }
 
@@ -197,6 +234,7 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class UpgradeStateDto
     {
+        public long SpentGold;
         public UpgradeStat Stat;
         public int Level;
     }
@@ -204,7 +242,7 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class PlayerSaveDto
     {
-        public const int CurrentSchemaVersion = 6;
+        public const int CurrentSchemaVersion = 10;
         public int SchemaVersion = CurrentSchemaVersion;
         public string ContentVersion;
         public long SavedAtUtcTicks;

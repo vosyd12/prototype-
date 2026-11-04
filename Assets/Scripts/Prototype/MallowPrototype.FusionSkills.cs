@@ -21,8 +21,8 @@ namespace MallowSpellpack
             CancelTargeting();
             nextFlame = Time.time + flameRules.Cooldown;
             float size = SkillSize(SkillId.FlameWall);
-            StartCoroutine(WindWallEffect(flameRules.Size * size, flameRules.Range * size, flameRules.Duration,
-                flameRules.HitInterval, Player.Attack, SkillPower(SkillId.FlameWall) * Player.DamageMultiplier, Player.Bonus, Element.Fire));
+            StartCoroutine(WindWallEffect(flameRules.Size * size, flameRules.Range * size, flameRules.Duration * (1 + Player.Stats.DurationPercent / 100f),
+                flameRules.HitInterval, Player.Snapshot(DamageType.Magical), SkillPower(SkillId.FlameWall) * Player.DamageMultiplier, Player.Bonus, Element.Fire));
             Notify("화염 장벽 · 회전하는 불꽃");
             return true;
         }
@@ -42,7 +42,7 @@ namespace MallowSpellpack
             {
                 float angle = count == 1 ? 0 : electricRules.FanAngle * (i / (float)(count - 1) - .5f);
                 Vector2 heading = Quaternion.Euler(0, 0, angle) * direction;
-                fired |= FireBolt(heading, Element.Lightning, SkillPower(SkillId.ElectricOrb), int.MaxValue, 11,
+                fired |= FireBolt(heading, Element.Lightning, SkillPower(SkillId.ElectricOrb), int.MaxValue, Skills.ProjectileSpeed(SkillId.ElectricOrb),
                     size, electricRules.Range, electricRules.ChainRange * size) != null;
             }
             if (fired)
@@ -87,6 +87,16 @@ namespace MallowSpellpack
             Skills.Publish();
             MarkProgressChanged(true);
             Notify($"전기 물방울 · 투사체 {Skills.ProjectileCount(SkillId.ElectricOrb)}발");
+            return true;
+        }
+        public bool EnhanceElectricSpeed()
+        {
+            if (CombatPaused || !Skills.Enhance(SkillId.ElectricOrb, SkillUpgradeType.Speed, Gold, out int cost))
+                return false;
+            Gold -= cost;
+            Skills.Publish();
+            MarkProgressChanged(true);
+            Notify($"전기 물방울 · 속도 {Skills.ProjectileSpeed(SkillId.ElectricOrb):0.#}");
             return true;
         }
     }

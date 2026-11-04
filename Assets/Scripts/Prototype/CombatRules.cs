@@ -35,6 +35,9 @@ namespace MallowSpellpack
 
     public static class CombatRules
     {
+        public static int Damage(AttackSnapshot attack, float power, Element element,
+            ElementValues bonus, ElementValues resistance)
+            => attack.Damage(power, element, bonus, resistance);
         // 임시 공식. 상성표 대신 공격 속성별 보너스와 대상 저항을 사용한다.
         public static int Damage(float attack, float power, Element element,
             ElementValues bonus, ElementValues resistance, float defense = 0f)
@@ -178,6 +181,26 @@ namespace MallowSpellpack
         readonly Dictionary<int, ElementValues> attachments = new Dictionary<int, ElementValues>();
         readonly Dictionary<Vector2Int, int> cells = new Dictionary<Vector2Int, int>();
         int nextId = 1, cachedAttack, cachedHealth, cachedDefense;
+        public int PetCapacity { get; private set; } = int.MaxValue;
+        public int PlacedPetCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (int id in placements.Keys)
+                    if (owned[id].Definition.Kind == EquipmentKind.Pet) count++;
+                return count;
+            }
+        }
+
+        public void SetPetCapacity(int value)
+        {
+            value = Math.Max(1, value);
+            if (PetCapacity == value) return;
+            // Existing over-capacity saves keep every placement; only new placements are blocked.
+            PetCapacity = value;
+            Changed();
+        }
         ElementValues cachedBonus;
         bool dirty = true;
         public IReadOnlyList<EquipmentItem> Items => view;
@@ -321,6 +344,8 @@ namespace MallowSpellpack
             if (item == null || (!IsPlaced(id) && placements.Count >= Capacity))
                 return false;
             EquipmentDefinition definition = item.Definition;
+            if (definition.Kind == EquipmentKind.Pet && !IsPlaced(id) && PlacedPetCount >= PetCapacity)
+                return false;
             if (definition.Width < 1 || definition.Height < 1
                 || definition.Width > Columns || definition.Height > Rows
                 || x < MinX || y < MinY || x > MaxX - definition.Width + 1 || y > MaxY - definition.Height + 1)
@@ -351,6 +376,17 @@ namespace MallowSpellpack
             if (!placements.Remove(id))
                 return false;
             ClearCells(id);
+            Changed();
+            return true;
+        }
+        public bool Sell(int id)
+        {
+            EquipmentItem item = Find(id);
+            if (item == null) return false;
+            ClearCells(id);
+            placements.Remove(id);
+            owned.Remove(id);
+            items.Remove(item);
             Changed();
             return true;
         }

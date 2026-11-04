@@ -12,6 +12,8 @@ namespace MallowSpellpack
         private Vector2 home;
         private float phase, requestStarted;
         private bool requestingFood;
+        private float rejectedUntil;
+        public void RejectPlacement() => rejectedUntil = Time.unscaledTime + .55f;
 
         public void Initialize(Image icon, bool pet, int seed)
         {
@@ -42,7 +44,7 @@ namespace MallowSpellpack
                 return;
             float wave = Mathf.Sin(Time.unscaledTime * 2 + phase);
             imageRect.localScale = Vector3.one * (1 + .012f * wave);
-            imageRect.localRotation = Quaternion.Euler(0, 0, wave * .8f);
+            imageRect.localRotation = Quaternion.Euler(0, 0, wave * .8f + (Time.unscaledTime < rejectedUntil ? Mathf.Sin((rejectedUntil - Time.unscaledTime) * 38) * 14 : 0));
             imageRect.anchoredPosition = home + Vector2.up * (requestingFood
                 ? 2 + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5 + phase)) * 2 : wave * .7f);
             if (requestingFood)

@@ -147,6 +147,8 @@ namespace MallowSpellpack
         PrototypeHud hud;
         SpriteRenderer targetPreview, boltPreview;
         Transform runtimeRoot;
+        private Transform activeEnemiesRoot, activeProjectilesRoot, enemyPoolRoot, projectilePoolRoot;
+        private const int RetainedProjectileLimit = 64;
         float spawnTimer, nextBolt, nextArea, messageUntil;
         int spawnSide, targetingStartedFrame;
         Vector2 previewPoint, boltAimPoint;
@@ -159,16 +161,17 @@ namespace MallowSpellpack
         bool cardFocusLost;
         bool applicationFocused = true, applicationPaused;
         float cardFocusLostAt;
-        private PetCompanion pet;
+        private readonly Dictionary<int, PetCompanion> companions = new Dictionary<int, PetCompanion>();
+        private readonly List<EquipmentItem> placedPets = new List<EquipmentItem>();
+        private readonly List<int> removedPets = new List<int>();
+        private int companionInventoryVersion = -1;
+        private bool foodPreview;
+        private Transform companionsRoot;
         private int lastExpansionReward;
         public bool PetFoodPreview
         {
-            get => pet != null && pet.FoodRequested;
-            set
-            {
-                if (pet != null)
-                    pet.FoodRequested = value;
-            }
+            get => foodPreview;
+            set { foodPreview = value; foreach (PetCompanion companion in companions.Values) companion.FoodRequested = value; }
         }
         private GameTablesDto gameData;
         private PlayerSaveStore saveStore;
@@ -238,6 +241,13 @@ namespace MallowSpellpack
             Visuals = new PrototypeVisuals();
             runtimeRoot = new GameObject("PrototypeRuntime").transform;
             runtimeRoot.SetParent(transform, false);
+            companionsRoot = RuntimeGroup("Companions", runtimeRoot);
+            activeEnemiesRoot = RuntimeGroup("ActiveEnemies", runtimeRoot);
+            activeProjectilesRoot = RuntimeGroup("ActiveProjectiles", runtimeRoot);
+            Transform poolRoot = RuntimeGroup("InactivePool", runtimeRoot);
+            enemyPoolRoot = RuntimeGroup("Enemies", poolRoot);
+            projectilePoolRoot = RuntimeGroup("Projectiles", poolRoot);
+            poolRoot.gameObject.SetActive(false);
             BattleCamera = Camera.main;
             if (BattleCamera == null)
             {
@@ -291,10 +301,6 @@ namespace MallowSpellpack
             {
                 Player.LoadHealth(loadedProgress.Health);
             }
-            var petObject = new GameObject("SlimeCompanion");
-            petObject.transform.SetParent(runtimeRoot, false);
-            pet = petObject.AddComponent<PetCompanion>();
-            pet.Initialize(this, enemyAttacks[enemyDefinitions["slime"].AttackId]);
             targetPreview = Visuals.Shape("AreaPreview", runtimeRoot, Vector3.zero,
                 Vector2.one * (AreaRadius * 2), new Color(1, .45f, .2f, .24f), 5);
             targetPreview.gameObject.SetActive(false);
@@ -355,20 +361,19 @@ namespace MallowSpellpack
             BattleCamera.rect = PrototypeUi.BattleCameraRect;
         }
 
-        void BuildFloor()
+        private static Transform RuntimeGroup(string name, Transform parent)
         {
-            for (int y = -8; y <= 8; y++)
-                for (int x = -5; x <= 5; x++)
-                    Visuals.Shape("Ground", runtimeRoot, new Vector3(x, y, 0), new Vector2(.97f, .97f),
-                        (x + y) % 2 == 0 ? new Color(.82f, .91f, .87f) : new Color(.85f, .93f, .89f), -10, false);
-            Rect bounds = ArenaBounds;
-            Color border = new Color(.38f, .64f, .52f);
-            foreach (float x in new[] { bounds.xMin, bounds.xMax })
-                Visuals.Shape("ArenaEdge", runtimeRoot, new Vector2(x, bounds.center.y), new Vector2(.06f, bounds.height), border, -9, false);
-            foreach (float y in new[] { bounds.yMin, bounds.yMax })
-                Visuals.Shape("ArenaEdge", runtimeRoot, new Vector2(bounds.center.x, y), new Vector2(bounds.width, .06f), border, -9, false);
+            Transform group = new GameObject(name).transform;
+            group.SetParent(parent, false);
+            return group;
         }
 
+        void BuildFloor()
+        {
+            GameObject prefab = Resources.Load<GameObject>("ArenaEnvironment");
+            if (prefab == null) throw new System.InvalidOperationException("ArenaEnvironment prefab missing");
+            Instantiate(prefab, runtimeRoot, false).GetComponent<ArenaEnvironment>().Build(ArenaBounds);
+        }
         void Update()
         {
             if (saveDirty && Time.unscaledTime >= nextSave)
@@ -581,9 +586,11 @@ namespace MallowSpellpack
                 bullet = bulletPool.Dequeue();
             if (bullet == null)
             {
-                bullet = Instantiate(BulletPrefab, runtimeRoot);
+                bullet = Instantiate(BulletPrefab, projectilePoolRoot);
+                bullet.name = "Projectile";
                 CreatedBulletCount++;
             }
+            bullet.transform.SetParent(activeProjectilesRoot, true);
             bullet.transform.position = Player.transform.position + (Vector3)(direction.normalized * .5f);
             bullet.Initialize(this, direction, element, power, pierces, speed, sizeMultiplier, maximumDistance, dischargeRadius);
             bullet.gameObject.SetActive(true);
@@ -595,6 +602,12 @@ namespace MallowSpellpack
             if (!activeBullets.Remove(bullet))
                 return;
             bullet.gameObject.SetActive(false);
+            if (bulletPool.Count >= RetainedProjectileLimit)
+            {
+                Destroy(bullet.gameObject);
+                return;
+            }
+            bullet.transform.SetParent(projectilePoolRoot, false);
             bulletPool.Enqueue(bullet);
         }
         public bool BeginBoltTargeting()
@@ -675,7 +688,7 @@ namespace MallowSpellpack
             float power = SkillPower(SkillId.FireArea) * Player.DamageMultiplier;
             foreach (SlimeEnemy enemy in enemies)
                 if (enemy != null && enemy.Alive && Vector2.Distance(enemy.transform.position, center) <= radius + enemy.Radius)
-                    enemy.TakeDamage(CombatRules.Damage(Player.Attack, power, SkillElement(SkillId.FireArea),
+                    enemy.TakeDamage(CombatRules.Damage(Player.Snapshot(DamageType.Magical), power, SkillElement(SkillId.FireArea),
                         Player.Bonus, enemy.Resistance), this);
             StartCoroutine(FireAreaEffect(center, radius));
         }
@@ -740,7 +753,7 @@ namespace MallowSpellpack
             CancelTargeting();
             nextEarth = Time.time + EarthCooldown;
             Vector2 origin = Player.transform.position, forward = Player.Facing.normalized;
-            int attack = Player.Attack;
+            AttackSnapshot attack = Player.Snapshot(DamageType.Physical);
             float power = SkillPower(SkillId.Earthquake) * Player.DamageMultiplier;
             float size = SkillSize(SkillId.Earthquake), length = EarthLength * size, width = EarthWidth * size;
             ElementValues bonus = Player.Bonus;
@@ -893,42 +906,118 @@ namespace MallowSpellpack
             return true;
         }
 
+        private bool buyingPermanent;
         public bool BuyPermanentUpgrade(UpgradeStat stat)
         {
-            if (CombatPaused || !System.Enum.IsDefined(typeof(UpgradeStat), stat))
-            {
+            if (buyingPermanent || CombatPaused || !Permanent.CanBuy(stat, Gold))
                 return false;
-            }
-
-            int current = stat == UpgradeStat.Attack ? Player.Attack
-                : stat == UpgradeStat.MaxHealth ? Player.MaxHealth : Player.Defense;
-            if (current == int.MaxValue)
-            {
+            CharacterStatsDto before = Player.Stats;
+            int oldHealth = Player.Health;
+            CharacterStatsDto after = Player.CalculateStats(Inventory, stat);
+            if (!AttributeStats.Different(before, after))
                 return false;
-            }
-
-            int oldMaximum = Player.MaxHealth;
-            if (!Permanent.TryBuy(stat, Gold, out int cost))
+            buyingPermanent = true;
+            try
             {
-                return false;
+                if (!Permanent.TryBuy(stat, Gold, out int cost)) return false;
+                Gold -= cost;
+                Player.Recalculate(Inventory);
+                Player.PreserveHealthRatio(oldHealth, before.MaxHealth);
+                Permanent.Publish();
+                Notify($"{Permanent.Definition(stat).Name} Lv.{Permanent.Level(stat)} · {cost:N0}골드 사용");
+                MarkProgressChanged(true);
+                return true;
             }
-
-            Gold -= cost;
-            Player.Recalculate(Inventory);
-            if (stat == UpgradeStat.MaxHealth && gameData.HealOnHealthUpgrade)
+            finally
             {
-                Player.RestoreHealth(Player.MaxHealth - oldMaximum);
+                buyingPermanent = false;
             }
-
-            Permanent.Publish();
-            Notify($"{Permanent.Definition(stat).Name} Lv.{Permanent.Level(stat)} · {cost:N0}골드 사용");
+        }
+        public bool ResetSkillEnhancements()
+        {
+            long refund = Skills.SpentEnhancementGold;
+            if (CombatPaused || refund <= 0 || refund > int.MaxValue - (long)Gold) return false;
+            Gold += (int)Skills.ResetEnhancements();
+            Skills.Publish();
             MarkProgressChanged(true);
             return true;
         }
+
+        public bool ResetCharacterUpgrades()
+        {
+            long refund = Permanent.Refund;
+            if (buyingPermanent || CombatPaused || refund <= 0 || refund > int.MaxValue - (long)Gold) return false;
+            int health = Player.Health, maximum = Player.MaxHealth;
+            Permanent.Reset();
+            Gold += (int)refund;
+            Player.Recalculate(Inventory);
+            Inventory.CopyPlacedItems(placedPets);
+            placedPets.Sort((a, b) => a.Id.CompareTo(b.Id));
+            int kept = 0;
+            foreach (EquipmentItem item in placedPets)
+                if (item.Definition.Kind == EquipmentKind.Pet && ++kept > Player.Stats.PetCapacity) Inventory.Remove(item.Id);
+            Player.Recalculate(Inventory);
+            Player.PreserveHealthRatio(health, maximum);
+            TickPet(0);
+            Permanent.Publish();
+            MarkProgressChanged(true);
+            return true;
+        }
+
+        public int ItemSellPrice(int id)
+        {
+            EquipmentItem item = Inventory.Find(id);
+            if (item == null) return 0;
+            foreach (EquipmentDataDto definition in gameData.Equipment)
+                if (definition.Id == item.Definition.Id) return definition.SellPrice;
+            return 0;
+        }
+
+        public bool SellEquipment(int id)
+        {
+            int price = ItemSellPrice(id);
+            if (CombatPaused || price <= 0 || price > int.MaxValue - Gold || !Inventory.Sell(id)) return false;
+            Gold += price;
+            Player.Recalculate(Inventory);
+            TickPet(0);
+            MarkProgressChanged(true);
+            return true;
+        }
+
         public void OpenRedistributionMenu() => hud.OpenReset();
         void TickPet(float delta)
         {
-            pet.Tick(delta);
+            if (companionInventoryVersion != Inventory.Version)
+            {
+                companionInventoryVersion = Inventory.Version;
+                Inventory.CopyPlacedItems(placedPets);
+                removedPets.Clear();
+                foreach (int id in companions.Keys)
+                    if (!Inventory.IsPlaced(id)) removedPets.Add(id);
+                foreach (int id in removedPets)
+                {
+                    companions[id].gameObject.SetActive(false);
+                    Destroy(companions[id].gameObject);
+                    companions.Remove(id);
+                }
+                int formation = 0;
+                foreach (EquipmentItem item in placedPets)
+                {
+                    if (item.Definition.Kind != EquipmentKind.Pet) continue;
+                    if (!companions.TryGetValue(item.Id, out PetCompanion companion))
+                    {
+                        var go = new GameObject("Pet_" + item.Id);
+                        go.transform.SetParent(companionsRoot, false);
+                        companion = go.AddComponent<PetCompanion>();
+                        companion.Initialize(this, enemyAttacks[enemyDefinitions["slime"].AttackId]);
+                        companion.Bind(item.Id);
+                        companions.Add(item.Id, companion);
+                    }
+                    companion.FormationIndex = formation++;
+                    companion.FoodRequested = foodPreview;
+                }
+            }
+            foreach (PetCompanion companion in companions.Values) companion.Tick(delta);
         }
 
         public bool UnlockBackpackCell(Vector2Int position)
@@ -948,7 +1037,7 @@ namespace MallowSpellpack
             if (CombatPaused || !Inventory.FeedPet(foodId, petId))
                 return false;
             Player.Recalculate(Inventory);
-            pet.Fed(petId);
+            if (companions.TryGetValue(petId, out PetCompanion fedPet)) fedPet.Fed(petId);
             Notify($"펫 간식 사용 · 슬라임 #{petId} 공격력 +{increase}");
             MarkProgressChanged(true);
             return true;
@@ -1004,7 +1093,8 @@ namespace MallowSpellpack
                 return false;
             if (!Inventory.Place(id, x, y))
             {
-                Notify("경계 또는 다른 장비와 겹쳐 배치할 수 없어.");
+                Notify(Inventory.Find(id)?.Definition.Kind == EquipmentKind.Pet && !Inventory.IsPlaced(id)
+                    && Inventory.PlacedPetCount >= Inventory.PetCapacity ? "애정이 부족해 펫을 더 배치할 수 없어." : "경계 또는 다른 장비와 겹쳐 배치할 수 없어.");
                 return false;
             }
             Player.Recalculate(Inventory);
@@ -1093,7 +1183,7 @@ namespace MallowSpellpack
             if (transition == Transition.BossIntro)
             {
                 Phase = BattlePhase.BossIntro;
-                hud.CloseInventory();
+                // Build menus and drag state remain untouched by battle transitions.
                 Vector2 point = new Vector2(ArenaBounds.center.x,
                     Player.transform.position.y > ArenaBounds.center.y ? ArenaBounds.yMin + 2 : ArenaBounds.yMax - 2);
                 Boss = CreateEnemy(point, Element.Neutral, true);
@@ -1101,6 +1191,7 @@ namespace MallowSpellpack
                 normalCameraSize = BattleCamera.orthographicSize;
                 introElapsed = 0;
                 introDuration = Mathf.Max(.1f, StageBalance.BossIntroDuration);
+                if (InventoryOpen) Phase = BattlePhase.BossBattle;
                 Notify($"스테이지 {Stage} · 보스 등장!");
             }
             else
@@ -1134,7 +1225,7 @@ namespace MallowSpellpack
         }
         void ClearBattlefield()
         {
-            pet?.ResetAttack();
+            foreach (PetCompanion companion in companions.Values) companion.ResetAttack();
             ClearElementalEffects();
             CancelTargeting();
             foreach (SlimeEnemy enemy in enemies)
@@ -1156,6 +1247,12 @@ namespace MallowSpellpack
         }
         void TickBossIntro(float delta)
         {
+            if (InventoryOpen)
+            {
+                RestoreBattleCamera();
+                Phase = BattlePhase.BossBattle;
+                return;
+            }
             // 전투 시계만 정지한다. 전역 timeScale은 바꾸지 않아 카메라·HUD는 계속 갱신된다.
             nextBolt += delta;
             nextArea += delta;
@@ -1225,7 +1322,7 @@ namespace MallowSpellpack
             var inventory = EquipmentInventory.Restore(saved.Equipment, saved.Columns, saved.Rows, saved.SchemaVersion,
                 saved.UnlockedCells, saved.ExpansionCredits);
             var permanent = new PermanentProgression(gameData.Upgrades);
-            permanent.Restore(saved.Upgrades);
+            permanent.Restore(saved.Upgrades, saved.SchemaVersion);
             var skills = new SkillProgression(LevelBalance, EarthAvailable);
             skills.Restore(saved.Skills, LevelBalance, Time.unscaledTime, saved.SchemaVersion);
             bool boss = saved.Phase == BattlePhase.BossIntro || saved.Phase == BattlePhase.BossBattle;
