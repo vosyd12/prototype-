@@ -88,6 +88,7 @@ namespace MallowSpellpack
                 || a.MaxHealth != b.MaxHealth || a.PhysicalDefense != b.PhysicalDefense
                 || a.MagicalDefense != b.MagicalDefense || a.AttackSpeedPercent != b.AttackSpeedPercent
                 || a.CriticalChance != b.CriticalChance || a.FlatDamageReduction != b.FlatDamageReduction
+                || a.CriticalDamage != b.CriticalDamage
                 || a.PetCapacity != b.PetCapacity || a.DurationPercent != b.DurationPercent
                 || a.PetDamagePercent != b.PetDamagePercent || a.SynergyPercent != b.SynergyPercent;
     }

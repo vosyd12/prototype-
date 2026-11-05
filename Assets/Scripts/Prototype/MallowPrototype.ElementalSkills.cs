@@ -99,7 +99,7 @@ namespace MallowSpellpack
                 return false;
 
             CancelTargeting();
-            nextWind = Time.time + windRules.Cooldown;
+            nextWind = Time.time + SkillCooldown(windRules.Cooldown);
             float size = SkillSize(SkillId.WindWall);
             StartCoroutine(WindWallEffect(windRules.Size * size, windRules.Range * size,
                 windRules.Duration * (1 + Player.Stats.DurationPercent / 100f), windRules.HitInterval, Player.Snapshot(DamageType.Magical), SkillPower(SkillId.WindWall) * Player.DamageMultiplier, Player.Bonus));
@@ -134,7 +134,7 @@ namespace MallowSpellpack
             }
 
             CancelTargeting();
-            nextLightning = Time.time + lightningRules.Cooldown;
+            nextLightning = Time.time + SkillCooldown(lightningRules.Cooldown);
             var hit = new HashSet<ulong>();
             var points = new List<Vector2> { Player.transform.position };
             AttackSnapshot attack = Player.Snapshot(DamageType.Magical);

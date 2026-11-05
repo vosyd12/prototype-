@@ -112,6 +112,16 @@ namespace MallowSpellpack
         public float ElementalBonus;
         public EquipmentEffect Effect;
         public float EffectValue;
+        public int Strength;
+        public int MinimumAttack;
+        public int CriticalChance;
+        public int CriticalDamage;
+        public int DurationPercent;
+        public int PetDamagePercent;
+        public int MagicalDefense;
+        public PetAppearance PetAppearance;
+        public float PetAttackScale = .35f;
+        public float PetAttackInterval = 1.5f;
     }
 
     public enum UpgradeStat
@@ -153,7 +163,7 @@ namespace MallowSpellpack
     [Serializable]
     public sealed class GameTablesDto
     {
-        public int SchemaVersion = 3;
+        public int SchemaVersion = 4;
         public string ContentVersion;
         public string SourceHash;
         public int DrawPrice = 30;

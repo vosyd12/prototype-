@@ -1,5 +1,7 @@
 # 자동전투
 
+2026-11-05 [고블린·분홍 슬라임 펫](../장비배낭/기록/2026-11-05-BUILD_ITEMS_AND_GOBLIN.md): PetCompanion에 정의별 외형/배율/공격 간격과 고블린 접근·곤봉 근접 타격을 연결했다. 슬라임 펫만 분홍색이며 일반 적·보스 색상/모션은 유지한다. ActorShape의 몸체/스킬 렌더링 경계를 유지했고 새 전투·혼합 표시의 실행 검증은 남아 있다.
+
 현재 렌더링: [몸체 왜곡 수정·렌더링 분리](기록/2026-11-04-RENDERING_ISOLATION_FIX.md). 몸체/스킬 스프라이트/스킬 선을 별도 머터리얼과 생성 API로 분리했다. MCP에서 같은 프레임의 셰이더 전후 비교와 최종 코드의 기본/합체 스킬·보스·펫 표시를 확인했다. 모바일 빌드·전체 회귀·사용자 최종 평가는 남아 있다. 관련 코드: `PrototypeVisuals.cs`, `PlayerAgent.cs`, `SlimeEnemy.cs`, `PetCompanion.cs`, `MallowPrototype*.cs`, `SpellBolt.cs`, `Assets/Resources/Rendering/`. [공통 구조](../../공통/렌더링/README.md). 아래 선행 기록은 당시 상태다.
 
 선행 수정: [툴팁·슬라임 원형 메시](../../기록/2026-11-04-INVENTORY_TOOLTIP_AND_SLIME_MESH.md). `PrototypeVisuals.cs`의 공유 원형 스프라이트를 FullRect로 생성했지만 위 화염 장벽 결함은 해결되지 않았다. 탄성/공격/저장은 유지한다.

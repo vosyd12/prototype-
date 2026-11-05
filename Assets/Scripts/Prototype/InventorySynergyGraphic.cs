@@ -14,6 +14,7 @@ namespace MallowSpellpack
         private Vector2Int preview, origin;
         private readonly UIVertex[] quad = new UIVertex[4];
         private readonly List<EquipmentItem> sources = new List<EquipmentItem>(81);
+        private readonly List<int> adjacentTargets = new List<int>(16);
         private static readonly Color Connected = new Color(.04f, .42f, .63f, .85f);
         private static readonly Color Empty = new Color(.10f, .57f, .30f, .9f);
         private static readonly Vector2Int[] Directions = { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
@@ -55,6 +56,17 @@ namespace MallowSpellpack
                 else if (!inventory.Position(item.Id, out position))
                     continue;
                 int target = inventory.EffectTarget(item.Id, position, moved, preview);
+                inventory.CopyAdjacentEffectTargets(item, position, adjacentTargets, moved, preview);
+                foreach (int id in adjacentTargets)
+                {
+                    Vector2Int neighborPosition;
+                    if (id == moved) neighborPosition = preview;
+                    else if (!inventory.Position(id, out neighborPosition)) continue;
+                    EquipmentItem neighbor = inventory.Find(id);
+                    Color tint = Connected;
+                    if (selected != 0 && selected != item.Id && selected != id && moved == 0) tint.a = .25f;
+                    Border(mesh, neighborPosition, neighbor.Definition.Width, neighbor.Definition.Height, tint);
+                }
                 if (target != 0)
                 {
                     Vector2Int targetPosition;

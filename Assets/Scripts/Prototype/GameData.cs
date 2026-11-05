@@ -62,7 +62,7 @@ namespace MallowSpellpack
 
         public static void Validate(GameTablesDto data)
         {
-            Require(data != null && data.SchemaVersion == 3, "게임 수치 SchemaVersion은 3이어야 합니다.");
+            Require(data != null && data.SchemaVersion == 4, "게임 수치 SchemaVersion은 4이어야 합니다.");
             Require(!string.IsNullOrWhiteSpace(data.ContentVersion), "ContentVersion이 필요합니다.");
             Require(data.Player.Attack > 0 && data.Player.MaxHealth > 0 && data.Player.Defense >= 0, "Player 기본 능력치가 올바르지 않습니다.");
             Require(data.Player.PhysicalMinimum > 0 && data.Player.PhysicalMaximum >= data.Player.PhysicalMinimum
@@ -135,12 +135,25 @@ namespace MallowSpellpack
                     && NonNegative(item.ElementalBonus) && Enum.IsDefined(typeof(EquipmentKind), item.Kind)
                     && Enum.IsDefined(typeof(Element), item.Element) && Enum.IsDefined(typeof(EquipmentEffect), item.Effect)
                     && NonNegative(item.EffectValue), "Equipment 수치가 올바르지 않습니다.");
+                Require(item.Strength >= 0 && item.MinimumAttack >= 0 && item.CriticalChance >= 0 && item.CriticalDamage >= 0
+                    && item.DurationPercent >= 0 && item.PetDamagePercent >= 0 && item.MagicalDefense >= 0
+                    && Enum.IsDefined(typeof(PetAppearance), item.PetAppearance)
+                    && (item.Kind == EquipmentKind.Pet || item.PetAppearance == PetAppearance.Slime)
+                    && Positive(item.PetAttackScale) && Positive(item.PetAttackInterval), "장비 확장 스탯/펫 설정이 올바르지 않습니다: " + item.Id);
+                Require(item.Effect != EquipmentEffect.None || item.Kind == EquipmentKind.Pet
+                    || item.Attack > 0 || item.Health > 0 || item.Defense > 0 || item.ElementalBonus > 0
+                    || item.Strength > 0 || item.MinimumAttack > 0 || item.CriticalChance > 0 || item.CriticalDamage > 0
+                    || item.DurationPercent > 0 || item.PetDamagePercent > 0 || item.MagicalDefense > 0,
+                    "효과가 비어 있는 장비입니다: " + item.Id);
                 Require((item.Effect == EquipmentEffect.None && item.EffectValue == 0)
                     || (item.Effect == EquipmentEffect.WeaponDamageLeft && item.Kind == EquipmentKind.Support && item.EffectValue > 0)
                     || (item.Effect == EquipmentEffect.EmptyNeighborDefense && item.Kind == EquipmentKind.Support
                         && item.Width == 1 && item.Height == 1 && item.EffectValue >= 1 && item.EffectValue == Mathf.Floor(item.EffectValue))
                     || (item.Effect == EquipmentEffect.FeedPet && item.Kind == EquipmentKind.Food
-                        && item.EffectValue >= 1 && (double)item.EffectValue <= int.MaxValue && item.EffectValue == Mathf.Floor(item.EffectValue)),
+                        && item.EffectValue >= 1 && (double)item.EffectValue <= int.MaxValue && item.EffectValue == Mathf.Floor(item.EffectValue))
+                    || ((item.Effect == EquipmentEffect.MagicSkillDamage || item.Effect == EquipmentEffect.CooldownReduction
+                        || item.Effect == EquipmentEffect.PetDamageAdjacent || item.Effect == EquipmentEffect.AmplifySupportAdjacent)
+                        && item.Kind == EquipmentKind.Support && item.EffectValue > 0 && item.EffectValue <= 1),
                     "Equipment의 효과 종류/대상/수치가 맞지 않습니다: " + item.Id);
             }
 

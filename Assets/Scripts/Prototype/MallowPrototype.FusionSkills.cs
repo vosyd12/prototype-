@@ -19,7 +19,7 @@ namespace MallowSpellpack
             if (CombatPaused || (!automatic && InventoryOpen) || !Skills.IsActive(SkillId.FlameWall) || FlameRemaining > 0)
                 return false;
             CancelTargeting();
-            nextFlame = Time.time + flameRules.Cooldown;
+            nextFlame = Time.time + SkillCooldown(flameRules.Cooldown);
             float size = SkillSize(SkillId.FlameWall);
             StartCoroutine(WindWallEffect(flameRules.Size * size, flameRules.Range * size, flameRules.Duration * (1 + Player.Stats.DurationPercent / 100f),
                 flameRules.HitInterval, Player.Snapshot(DamageType.Magical), SkillPower(SkillId.FlameWall) * Player.DamageMultiplier, Player.Bonus, Element.Fire));
@@ -46,7 +46,7 @@ namespace MallowSpellpack
                     size, electricRules.Range, electricRules.ChainRange * size) != null;
             }
             if (fired)
-                nextElectric = Time.time + electricRules.Cooldown;
+                nextElectric = Time.time + SkillCooldown(electricRules.Cooldown);
             return fired;
         }
 

@@ -30,9 +30,45 @@ MonoBehaviour:
     Texture: {fileID: 2800000, guid: 4fecd6391aa84d4b80dc04142ea89be6, type: 3}
   - Id: guard_charm
     Texture: {fileID: 2800000, guid: 066c796e6580487a94b3b15975ae138e, type: 3}
-  - Id: bag
-    Texture: {fileID: 2800000, guid: 000ecd1c2fb440e6982dc4908c00958f, type: 3}
+  - Id: dumbbell
+    Texture: {fileID: 2800000, guid: 04b2b2cd03314e8f9c139ecc30de7869, type: 3}
+  - Id: pink_dumbbell
+    Texture: {fileID: 2800000, guid: d31d588d3a2a4de68032519f797b1acf, type: 3}
+  - Id: earth
+    Texture: {fileID: 2800000, guid: 6ed2ba31458d45b6b7f20dbfd9fcc465, type: 3}
+  - Id: wind
+    Texture: {fileID: 2800000, guid: 2361a16529b841a880c1d6847d646bbc, type: 3}
+  - Id: lightning
+    Texture: {fileID: 2800000, guid: 2d772245866b443fb3cdaf6ff419d0b4, type: 3}
+  - Id: goblin
+    Texture: {fileID: 2800000, guid: 54f6b64054e24b5687fa51fa09176ba2, type: 3}
+  - Id: magic_sigil
+    Texture: {fileID: 2800000, guid: 59d9ef3a11d1433e9c122d716cb384b8, type: 3}
+  - Id: keen_lens
+    Texture: {fileID: 2800000, guid: 50603318f3ad4450b1a69a8f3566adcb, type: 3}
+  - Id: ruin_jewel
+    Texture: {fileID: 2800000, guid: 3b7f5e1dd1c9472dbaba94a727587904, type: 3}
+  - Id: lasting_hourglass
+    Texture: {fileID: 2800000, guid: 6301bcf2c6f04373b844c2dc607bffb7, type: 3}
+  - Id: spell_core
+    Texture: {fileID: 2800000, guid: 473f08b37b4449f1b39afdb50dcd043b, type: 3}
+  - Id: bond_necklace
+    Texture: {fileID: 2800000, guid: 2b3abe0b85cc4fdcbf9ecad9d0f46819, type: 3}
+  - Id: rally_banner
+    Texture: {fileID: 2800000, guid: 7abc5a103c5a483b92aa6ac8a1628e76, type: 3}
+  - Id: resonant_crystal
+    Texture: {fileID: 2800000, guid: 46a370d4b85f4f9c9d512f3d6dec00b5, type: 3}
+  - Id: ward_emblem
+    Texture: {fileID: 2800000, guid: 638c22c866f049ce93c492d46eed62a2, type: 3}
+  - Id: honing_stone
+    Texture: {fileID: 2800000, guid: 3552a92557004fbfb308f24b77f569da, type: 3}
   - Id: slime_waiting
     Texture: {fileID: 2800000, guid: 44f4bd798832489e82f6df0de38fb15a, type: 3}
   - Id: slime_open_mouth
     Texture: {fileID: 2800000, guid: 8fe1d0fa749e42c2b3f7785966128ce9, type: 3}
+  - Id: goblin_waiting
+    Texture: {fileID: 2800000, guid: 186fee153cca4b25904458814c2a91bf, type: 3}
+  - Id: goblin_open_mouth
+    Texture: {fileID: 2800000, guid: ddb1decef7fd4020b32b97d6a8105323, type: 3}
+  - Id: bag
+    Texture: {fileID: 2800000, guid: 000ecd1c2fb440e6982dc4908c00958f, type: 3}

@@ -149,10 +149,8 @@ namespace MallowSpellpack
 
         public static void IconStyle(Image image)
         {
-            var outline = image.gameObject.AddComponent<Outline>();
-            outline.effectColor = ButtonBorder;
-            outline.effectDistance = new Vector2(1, -1);
-            outline.useGraphicAlpha = true;
+            // Item drawings already include their silhouette. A second screen-space outline hides small details.
+            image.color = Color.white;
         }
         public static void TextStyle(Text text)
         {

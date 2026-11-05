@@ -66,6 +66,7 @@ namespace MallowSpellpack
             stats.MaxHealth = Sum(BaseHealth, health, investment.MaxHealth);
             stats.PhysicalDefense = Sum(stats.PhysicalDefense, defense, investment.Defense);
             stats.MagicalDefense = Sum(stats.MagicalDefense, defense, investment.Defense);
+            inventory.ApplyBuildStats(ref stats);
             return permanent == null ? AttributeStats.Normalize(stats) : permanent.Apply(stats, preview);
         }
 

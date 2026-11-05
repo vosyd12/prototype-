@@ -13,7 +13,9 @@ namespace MallowSpellpack
             var texture = GameData.Texture(id);
             if (texture == null)
                 return PrototypeUi.Rounded;
-            texture.filterMode = FilterMode.Point;
+            // Legacy 64px pixel art stays crisp; the new antialiased 128px illustrations need smooth minification.
+            texture.filterMode = texture.width >= 128 ? FilterMode.Bilinear : FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
             sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f, 64);
             sprites[id] = sprite;
             return sprite;

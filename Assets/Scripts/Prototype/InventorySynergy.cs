@@ -114,8 +114,8 @@ namespace MallowSpellpack
             EquipmentItem companion = Find(petId == 0 ? activePetId : petId);
             if (companion == null)
                 return 0;
-            long basis = Math.Max(1, (long)Math.Ceiling(playerAttack * .35d));
-            return (int)Math.Min(int.MaxValue, basis + companion.PetAttackBonus);
+            long basis = Math.Max(1, (long)Math.Ceiling(playerAttack * (double)companion.Definition.PetAttackScale));
+            return AttributeStats.Clamp(Math.Floor((basis + companion.PetAttackBonus) * (double)PetPlacementMultiplier(companion.Id)));
         }
 
         private void RebuildSynergies()
@@ -132,14 +132,14 @@ namespace MallowSpellpack
                 if (target != 0)
                 {
                     bool elemental = item.Definition.Kind == EquipmentKind.Stone;
-                    float value = elemental ? item.elementalBonus : item.Definition.EffectValue;
+                    float value = elemental ? item.elementalBonus : item.Definition.EffectValue * SupportMultiplier(item.Id);
                     synergies.Add(new InventorySynergy(item.Id, target, value, elemental));
                     if (!elemental)
                         weaponBonuses[target] = ReadWeaponBonus(target) + value;
                 }
                 if (item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense)
                 {
-                    long bonus = (long)(EmptyNeighborCount(item.Id, placement.Value) * (double)item.Definition.EffectValue);
+                    long bonus = (long)(EmptyNeighborCount(item.Id, placement.Value) * (double)item.Definition.EffectValue * SupportMultiplier(item.Id));
                     cachedDefense = (int)Math.Min(int.MaxValue, cachedDefense + bonus);
                 }
             }

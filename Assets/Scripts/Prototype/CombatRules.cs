@@ -58,8 +58,11 @@ namespace MallowSpellpack
 
     public enum EquipmentEffect
     {
-        None = 0, WeaponDamageLeft = 1, EmptyNeighborDefense = 2, FeedPet = 3
+        None = 0, WeaponDamageLeft = 1, EmptyNeighborDefense = 2, FeedPet = 3,
+        MagicSkillDamage = 4, CooldownReduction = 5, PetDamageAdjacent = 6, AmplifySupportAdjacent = 7
     }
+
+    public enum PetAppearance { Slime = 0, Goblin = 1 }
 
     public sealed class EquipmentDefinition
     {
@@ -70,6 +73,25 @@ namespace MallowSpellpack
         public readonly float ElementalBonus;
         public readonly EquipmentEffect Effect;
         public readonly float EffectValue;
+        public readonly int Strength, MinimumAttack, CriticalChance, CriticalDamage, DurationPercent, PetDamagePercent, MagicalDefense;
+        public readonly PetAppearance PetAppearance;
+        public readonly float PetAttackScale = .35f, PetAttackInterval = 1.5f;
+
+        public EquipmentDefinition(EquipmentDataDto data)
+            : this(data.Id, data.Name, data.Width, data.Height, data.Attack, data.Health, data.Defense,
+                data.Kind, data.Element, data.ElementalBonus, data.Effect, data.EffectValue)
+        {
+            Strength = data.Strength;
+            MinimumAttack = data.MinimumAttack;
+            CriticalChance = data.CriticalChance;
+            CriticalDamage = data.CriticalDamage;
+            DurationPercent = data.DurationPercent;
+            PetDamagePercent = data.PetDamagePercent;
+            MagicalDefense = data.MagicalDefense;
+            PetAppearance = data.PetAppearance;
+            PetAttackScale = data.PetAttackScale;
+            PetAttackInterval = data.PetAttackInterval;
+        }
         public EquipmentDefinition(string id, string name, int width, int height, int attack, int health,
             int defense, EquipmentKind kind = EquipmentKind.Equipment, Element element = Element.Neutral, float bonus = 0,
             EquipmentEffect effect = EquipmentEffect.None, float effectValue = 0)
@@ -121,8 +143,7 @@ namespace MallowSpellpack
             byId.Clear();
             foreach (EquipmentDataDto row in current.Equipment)
             {
-                var definition = new EquipmentDefinition(row.Id, row.Name, row.Width, row.Height, row.Attack,
-                    row.Health, row.Defense, row.Kind, row.Element, row.ElementalBonus, row.Effect, row.EffectValue);
+                var definition = new EquipmentDefinition(row);
                 definitions.Add(definition);
                 byId.Add(row.Id, definition);
             }
@@ -492,6 +513,7 @@ namespace MallowSpellpack
                 cachedBonus.wind += sourceBonus.wind;
                 cachedBonus.earth += sourceBonus.earth;
             }
+            RebuildBuildBonuses();
             RebuildSynergies();
             dirty = false;
         }

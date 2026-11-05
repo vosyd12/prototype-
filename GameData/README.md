@@ -1,5 +1,11 @@
 # 게임 수치 편집
 
+2026-11-05 [빌드 아이템·고블린 확장](../문서/기능/장비배낭/기록/2026-11-05-BUILD_ITEMS_AND_GOBLIN.md): 활성 엑셀 Equipment 24종/23열, 수치 형식 4·내용 2026-11-05.1·저장 payload 10이다. 신규 16종과 모든 펫의 표정 그림을 카탈로그에 연결했다. 아래 8종/형식 3 설명은 선행 기록이다.
+
+Equipment의 Strength/MinimumAttack/CriticalChance/CriticalDamage/DurationPercent/PetDamagePercent/MagicalDefense는 배치 중 추가되는 정수 옵션이다. PetAppearance는 Slime=0/Goblin=1이며 PetAttackScale/PetAttackInterval은 펫 공격 배율/간격이다. 기존 Effect 0~3을 유지하고 MagicSkillDamage=4, CooldownReduction=5, PetDamageAdjacent=6, AmplifySupportAdjacent=7을 추가했다. EffectValue는 이 네 효과에서 0.05=5%처럼 입력한다. 문양은 개당 5%, 최종 감소 상한은 코드의 30%다. 최소 공격은 최대 공격에 제한된다. 모든 DTO 열을 유지하고 사용하지 않는 옵션에는 0을 입력한다. 펫 배율/간격 열은 비펫 행에도 양수 기본값을 유지한다.
+
+새 PNG의 원본은 [임시 아이콘 생성 코드](임시아트/GenerateItemIcons.ps1)이며 사용자 최종 아트 승인이 아니다. 새 펫에는 ID.png와 ID_waiting.png/ID_open_mouth.png가 필요하다. 그림의 기존 .meta GUID는 유지한다.
+
 2026-11-04 [창별 리셋·배낭 판매/간소화](../문서/기록/2026-11-04-MENU_RESETS_BACKPACK_AND_SALES.md): 내용 2026-11-04.4·저장 10, 기존 영구 투자 이행 주의사항 포함. 정적 컴파일 오류 0·기존 경고 10개이며 실행 검증은 남아 있다.
 
 [Skills 필수 열 복구](../문서/기능/스킬/기록/2026-11-04-SKILL_WORKBOOK_COLUMNS_FIX.md): Duration 등 누락 열을 DTO 기준으로 복구하고 모든 7행을 검사했다. Unity 재가져오기 실행 결과는 미확인이다.

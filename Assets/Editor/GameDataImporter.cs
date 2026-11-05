@@ -180,7 +180,9 @@ namespace MallowSpellpack.Editor
         {
             var bindings = new List<GameDataCatalog.VisualBinding>();
             foreach (string id in tables.Equipment.Select(item => item.Id)
-                .Concat(new[] { "bag", "slime_waiting", "slime_open_mouth" }).Distinct())
+                .Concat(tables.Equipment.Where(item => item.Kind == EquipmentKind.Pet)
+                    .SelectMany(item => new[] { item.Id + "_waiting", item.Id + "_open_mouth" }))
+                .Concat(new[] { "bag" }).Distinct())
             {
                 Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/PrototypeItems/" + id + ".png");
                 if (texture == null)

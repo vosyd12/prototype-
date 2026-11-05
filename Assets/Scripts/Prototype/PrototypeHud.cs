@@ -23,9 +23,11 @@ namespace MallowSpellpack
         GameObject shade, inventoryPanel, skillsPanel, resetPanel, activeMenu, permanentPanel;
         private Text permanentWallet;
         private Text permanentPreview, permanentCost;
+        private ScrollRect permanentPreviewScroll;
         private bool attributeSelected;
         private UpgradeStat selectedAttribute = UpgradeStat.Strength;
         private int shownPermanentVersion = -1, shownPermanentGold = -1, shownPermanentInventory = -1;
+        private float shownPermanentScale = -1;
         private UpgradeStat shownAttribute = UpgradeStat.Attack;
         private bool permanentCanBuy;
         private readonly Text[] permanentLabels = new Text[10];
@@ -43,6 +45,8 @@ namespace MallowSpellpack
         private Vector2Int? revealCell;
         readonly List<GameObject> ownedRows = new List<GameObject>();
         readonly Dictionary<int, Image> boardTiles = new Dictionary<int, Image>();
+        readonly Dictionary<int, Image> storageTiles = new Dictionary<int, Image>();
+        readonly Dictionary<int, Text> storageChecks = new Dictionary<int, Text>();
         readonly List<EquipmentItem> stored = new List<EquipmentItem>();
         readonly Text[] skillDescriptions = new Text[7], powerLabels = new Text[7], sizeLabels = new Text[7];
         readonly Button[] powerButtons = new Button[7], sizeButtons = new Button[7];
@@ -72,6 +76,7 @@ namespace MallowSpellpack
             go.transform.SetParent(transform, false);
             canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
             canvas.sortingOrder = 100;
             go.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             if (EventSystem.current == null)
@@ -215,7 +220,7 @@ namespace MallowSpellpack
             var panel = Panel(name, viewport, Vector2.one * .5f, Vector2.zero, new Vector2(508, height), PrototypeUi.Surface, true);
             Label("Title", panel.transform, "<b>" + title + "</b>", new Vector2(.5f, 1), new Vector2(-34, -30), new Vector2(380, 40), 24, TextAnchor.MiddleLeft);
             Button("Close", panel.transform, "×", new Vector2(1, 1), new Vector2(-43, -30), new Vector2(64, PrototypeUi.CompactButtonHeight), CloseInventory, out Text close);
-            close.fontSize = 22;
+            close.fontSize = 26;
             panel.gameObject.SetActive(false);
             return panel.gameObject;
         }
@@ -223,7 +228,7 @@ namespace MallowSpellpack
         {
             inventoryPanel = Menu("InventoryPanel", "배낭", 840);
             Transform root = inventoryPanel.transform;
-            inventoryStats = Label("InventoryStats", root, "", new Vector2(.5f, 1), new Vector2(0, -76), new Vector2(468, 40), 16);
+            inventoryStats = Label("InventoryStats", root, "", new Vector2(.5f, 1), new Vector2(0, -76), new Vector2(468, 40), 18);
             boardViewport = Rect("BoardViewport", root, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -260), BackpackViewportSize);
             PrototypeUi.SurfaceStyle(boardViewport.gameObject.AddComponent<Image>(), new Color(.15f, .22f, .24f));
             boardViewport.gameObject.AddComponent<RectMask2D>();
@@ -234,20 +239,24 @@ namespace MallowSpellpack
             boardScroll.content = boardContent;
             boardScroll.movementType = ScrollRect.MovementType.Clamped;
             boardScroll.scrollSensitivity = 28;
-            inventoryDetails = Label("Details", root, "", new Vector2(.5f, 1), new Vector2(0, -446), new Vector2(468, 40), 15);
+            AddScrollIndicator(boardScroll, boardViewport, new Vector2(210, 0), new Vector2(4, 304), true);
+            AddScrollIndicator(boardScroll, boardViewport, new Vector2(0, -154), new Vector2(416, 4), false);
+            inventoryDetails = Label("Details", root, "", new Vector2(.5f, 1), new Vector2(0, -446), new Vector2(468, 40), 16);
             removeButton = Button("Remove", root, "↩", new Vector2(.5f, 1), new Vector2(-198, -496), new Vector2(48, PrototypeUi.CompactButtonHeight),
-                () => { world.RemoveEquipment(selectedItem); Refresh(); }, out _);
+                () => { world.RemoveEquipment(selectedItem); Refresh(); }, out Text removeLabel);
+            removeLabel.fontSize = 26;
             Button("Deselect", root, "×", new Vector2(.5f, 1), new Vector2(198, -496), new Vector2(48, PrototypeUi.CompactButtonHeight),
-                () => { HideInventoryTooltip(); selectedItem = 0; Refresh(); }, out _);
+                () => { HideInventoryTooltip(); selectedItem = 0; Refresh(); }, out Text deselectLabel);
+            deselectLabel.fontSize = 26;
             sellButton = Button("Sell", root, "판매 +10 G", new Vector2(.5f, 1), new Vector2(0, -496), new Vector2(212, PrototypeUi.CompactButtonHeight),
                 () => { saleItem = selectedItem; resetMode = 2; OpenMenu(resetPanel); }, out _);
             var storage = Panel("Storage", root, new Vector2(.5f, 1), new Vector2(0, -634), new Vector2(472, 168), new Color(.88f, .93f, .97f));
             storageArea = storage.rectTransform;
-            Label("StorageTitle", root, "<b>보관함</b>", new Vector2(.5f, 1), new Vector2(0, -536), new Vector2(450, 20), 14);
+            Label("StorageTitle", root, "<b>보관함</b>", new Vector2(.5f, 1), new Vector2(0, -536), new Vector2(450, 24), 18);
             previousPage = Button("Previous", root, "이전", new Vector2(.5f, 1), new Vector2(-196, -748), new Vector2(72, PrototypeUi.CompactButtonHeight), () => { inventoryPage--; shownPage = -1; Refresh(); }, out _);
             nextPage = Button("Next", root, "다음", new Vector2(.5f, 1), new Vector2(196, -748), new Vector2(72, PrototypeUi.CompactButtonHeight), () => { inventoryPage++; shownPage = -1; Refresh(); }, out _);
-            pageText = Label("Page", root, "", new Vector2(.5f, 1), new Vector2(0, -748), new Vector2(288, 32), 16);
-            drawWallet = Label("DrawWallet", root, "", new Vector2(.5f, 1), new Vector2(-120, -802), new Vector2(216, 36), 16);
+            pageText = Label("Page", root, "", new Vector2(.5f, 1), new Vector2(0, -748), new Vector2(288, 32), 18);
+            drawWallet = Label("DrawWallet", root, "", new Vector2(.5f, 1), new Vector2(-120, -802), new Vector2(216, 36), 18);
             drawButton = Button("Draw", root, "", new Vector2(.5f, 1), new Vector2(120, -802), new Vector2(216, PrototypeUi.CompactButtonHeight),
                 () => { if (world.DrawEquipment()) { selectedItem = world.Inventory.Items[world.Inventory.Items.Count - 1].Id; inventoryPage = int.MaxValue; } Refresh(); }, out drawText);
         }
@@ -255,9 +264,9 @@ namespace MallowSpellpack
         {
             skillsPanel = Menu("SkillsPanel", "스킬 세부 강화", 760);
             skillWallet = Label("Wallet", skillsPanel.transform, "", new Vector2(.5f, 1),
-                new Vector2(0, -76), new Vector2(468, 28), 16);
+                new Vector2(0, -76), new Vector2(468, 28), 18);
             Label("ScrollHint", skillsPanel.transform, "위아래로 밀어 스킬과 합체기 강화를 확인하세요", new Vector2(.5f, 1),
-                new Vector2(0, -104), new Vector2(460, 18), 13);
+                new Vector2(0, -104), new Vector2(460, 22), 16);
             RectTransform listViewport = Rect("SkillListViewport", skillsPanel.transform, new Vector2(.5f, 1),
                 new Vector2(.5f, 1), new Vector2(0, -392), new Vector2(472, 552));
             listViewport.gameObject.AddComponent<Image>().color = PrototypeUi.Surface;
@@ -271,6 +280,7 @@ namespace MallowSpellpack
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 28;
+            AddScrollIndicator(scroll, listViewport, new Vector2(232, 0), new Vector2(4, 536), true);
             float rowOffset = 0;
             for (int i = 0; i < skillDescriptions.Length; i++)
             {
@@ -280,31 +290,33 @@ namespace MallowSpellpack
                     new Vector2(0, -rowOffset - rowHeight * .5f), new Vector2(472, rowHeight), Color.white);
                 rowOffset += rowHeight + 8;
                 skillDescriptions[i] = Label("Description", row.transform, "", Vector2.one * .5f,
-                    new Vector2(0, rowHeight * .5f - 26), new Vector2(442, 44), 16);
+                    new Vector2(0, rowHeight * .5f - 26), new Vector2(442, 44), 17);
                 powerButtons[i] = Button("Damage", row.transform, "", Vector2.one * .5f,
                     new Vector2(-114, rowHeight * .5f - 80), new Vector2(216, PrototypeUi.CompactButtonHeight),
                     () => world.EnhanceSkill((SkillId)index, false), out powerLabels[i]);
                 sizeButtons[i] = Button("Size", row.transform, "", Vector2.one * .5f,
                     new Vector2(114, rowHeight * .5f - 80), new Vector2(216, PrototypeUi.CompactButtonHeight),
                     () => world.EnhanceSkill((SkillId)index, true), out sizeLabels[i]);
-                powerLabels[i].fontSize = sizeLabels[i].fontSize = 15;
+                powerLabels[i].fontSize = sizeLabels[i].fontSize = 17;
+                powerLabels[i].rectTransform.sizeDelta = sizeLabels[i].rectTransform.sizeDelta = new Vector2(200, 46);
                 if ((SkillId)i == SkillId.ElectricOrb)
                 {
                     projectileUpgradeButton = Button("ProjectileCount", row.transform, "", Vector2.one * .5f,
                         new Vector2(0, -32), new Vector2(442, 40), () => world.EnhanceProjectileCount(), out projectileUpgradeText);
-                    projectileUpgradeText.fontSize = 15;
+                    projectileUpgradeText.fontSize = 17;
                     speedUpgradeButton = Button("ProjectileSpeed", row.transform, "", Vector2.one * .5f,
                         new Vector2(0, -80), new Vector2(442, 40), () => world.EnhanceElectricSpeed(), out speedUpgradeText);
-                    speedUpgradeText.fontSize = 15;
+                    speedUpgradeText.fontSize = 17;
                 }
                 powerButtons[i].GetComponent<Image>().color = new Color(.87f, .94f, 1f);
                 sizeButtons[i].GetComponent<Image>().color = new Color(.96f, .92f, .84f);
             }
             content.sizeDelta = new Vector2(472, rowOffset);
             Label("ResetHint", skillsPanel.transform, "투자 골드 전액 반환", new Vector2(.5f, 0),
-                new Vector2(-120, 36), new Vector2(216, 36), 14);
+                new Vector2(-120, 36), new Vector2(216, 36), 16);
             Button("Reset", skillsPanel.transform, "↺", new Vector2(.5f, 0),
-                new Vector2(206, 36), new Vector2(48, PrototypeUi.CompactButtonHeight), OpenReset, out _);
+                new Vector2(206, 36), new Vector2(48, PrototypeUi.CompactButtonHeight), OpenReset, out Text skillResetLabel);
+            skillResetLabel.fontSize = 28;
         }
 
         void BuildReset()
@@ -329,7 +341,8 @@ namespace MallowSpellpack
         {
             permanentPanel = Menu("PermanentUpgrades", "기본 능력치 강화", 650);
             Button("CharacterReset", permanentPanel.transform, "↺", new Vector2(.5f, 0),
-                new Vector2(206, 32), new Vector2(48, 40), () => { resetMode = 1; OpenMenu(resetPanel); }, out _);
+                new Vector2(206, 32), new Vector2(48, PrototypeUi.CompactButtonHeight), () => { resetMode = 1; OpenMenu(resetPanel); }, out Text characterResetLabel);
+            characterResetLabel.fontSize = 28;
             permanentWallet = Label("Wallet", permanentPanel.transform, "", new Vector2(.5f, 1),
                 new Vector2(0, -76), new Vector2(468, 28), 17);
             Image list = Panel("AttributeList", permanentPanel.transform, new Vector2(.5f, 1), new Vector2(-164, -292), new Vector2(148, 368), Color.white);
@@ -341,6 +354,7 @@ namespace MallowSpellpack
             var scroll = list.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = list.rectTransform; scroll.content = content; scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
+            AddScrollIndicator(scroll, list.rectTransform, new Vector2(70, 0), new Vector2(4, 352), true);
             for (int index = 0; index < permanentButtons.Length; index++)
             {
                 UpgradeStat stat = PermanentProgression.Purchasable[index];
@@ -349,17 +363,61 @@ namespace MallowSpellpack
                     () => { if (attributeSelected && selectedAttribute == stat) world.BuyPermanentUpgrade(stat); else { selectedAttribute = stat; attributeSelected = true; } }, out permanentLabels[index]);
                 permanentLabels[index].fontSize = 17;
             }
-            Panel("PreviewBackground", permanentPanel.transform, new Vector2(.5f, 1),
-                new Vector2(76, -292), new Vector2(320, 368), new Color(.94f, .97f, 1));
-            permanentPreview = Label("StatPreview", permanentPanel.transform, "", new Vector2(.5f, 1),
-                new Vector2(76, -292), new Vector2(296, 348), 16, TextAnchor.UpperLeft);
+            Image previewSurface = Panel("PreviewBackground", permanentPanel.transform, new Vector2(.5f, 1),
+                new Vector2(76, -292), new Vector2(320, 368), new Color(.94f, .97f, 1), true);
+            RectTransform previewViewport = Rect("PreviewViewport", previewSurface.transform, Vector2.zero,
+                Vector2.one, Vector2.zero, new Vector2(-24, -20));
+            previewViewport.gameObject.AddComponent<RectMask2D>();
+            permanentPreview = Label("StatPreview", previewViewport, "", new Vector2(0, 1),
+                Vector2.zero, new Vector2(296, 348), 18, TextAnchor.UpperLeft);
+            permanentPreview.rectTransform.pivot = new Vector2(0, 1);
+            permanentPreview.verticalOverflow = VerticalWrapMode.Overflow;
+            permanentPreviewScroll = previewSurface.gameObject.AddComponent<ScrollRect>();
+            permanentPreviewScroll.viewport = previewViewport;
+            permanentPreviewScroll.content = permanentPreview.rectTransform;
+            permanentPreviewScroll.horizontal = false;
+            permanentPreviewScroll.movementType = ScrollRect.MovementType.Clamped;
+            permanentPreviewScroll.scrollSensitivity = 28;
+            AddScrollIndicator(permanentPreviewScroll, previewSurface.rectTransform, new Vector2(154, 0), new Vector2(4, 348), true);
             permanentCost = Label("Cost", permanentPanel.transform, "", new Vector2(.5f, 0),
-                new Vector2(0, 82), new Vector2(460, 36), 16);
+                new Vector2(0, 82), new Vector2(460, 36), 18);
             Label("Persistence", permanentPanel.transform, "선택 후 같은 항목을 다시 누르면 강화",
-                new Vector2(.5f, 0), new Vector2(-38, 32), new Vector2(372, 32), 14);
+                new Vector2(.5f, 0), new Vector2(-38, 32), new Vector2(372, 32), 16);
         }
 
-        private void OpenPermanent() { attributeSelected = false; OpenMenu(permanentPanel); }
+        private void OpenPermanent()
+        {
+            attributeSelected = false;
+            OpenMenu(permanentPanel);
+            permanentPreview.rectTransform.anchoredPosition = Vector2.zero;
+            permanentPreviewScroll.velocity = Vector2.zero;
+        }
+
+        private void AddScrollIndicator(ScrollRect scroll, RectTransform parent, Vector2 position, Vector2 size, bool vertical)
+        {
+            Image track = Panel(vertical ? "VerticalPosition" : "HorizontalPosition", parent,
+                Vector2.one * .5f, position, size, new Color(.22f, .40f, .49f, .14f));
+            RectTransform handle = Rect("Handle", track.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            Image thumb = handle.gameObject.AddComponent<Image>();
+            PrototypeUi.SurfaceStyle(thumb, new Color(.12f, .32f, .48f, .7f));
+            thumb.raycastTarget = false;
+            Scrollbar indicator = track.gameObject.AddComponent<Scrollbar>();
+            indicator.handleRect = handle;
+            indicator.targetGraphic = thumb;
+            indicator.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
+            indicator.interactable = false;
+            indicator.transition = Selectable.Transition.None;
+            if (vertical)
+            {
+                scroll.verticalScrollbar = indicator;
+                scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            }
+            else
+            {
+                scroll.horizontalScrollbar = indicator;
+                scroll.horizontalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            }
+        }
 
         private static string StatChange(string name, int current, int next, string unit = "")
         {
@@ -376,13 +434,16 @@ namespace MallowSpellpack
         private void RefreshPermanent()
         {
             if (shownPermanentVersion == world.Permanent.Version && shownPermanentGold == world.Gold
-                && shownPermanentInventory == world.Inventory.Version && shownAttribute == selectedAttribute)
+                && shownPermanentInventory == world.Inventory.Version && shownAttribute == selectedAttribute
+                && Mathf.Approximately(shownPermanentScale, canvas.scaleFactor))
             {
                 return;
             }
+            bool resetPreview = shownAttribute != selectedAttribute;
             shownPermanentVersion = world.Permanent.Version;
             shownPermanentGold = world.Gold;
             shownPermanentInventory = world.Inventory.Version;
+            shownPermanentScale = canvas.scaleFactor;
             shownAttribute = selectedAttribute;
             permanentWallet.text = $"보유 {world.Gold:N0}골드 · 펫 {world.Inventory.PlacedPetCount}/{world.Player.Stats.PetCapacity}";
             for (int index = 0; index < permanentButtons.Length; index++)
@@ -408,6 +469,12 @@ namespace MallowSpellpack
                 + StatChange("지속력", a.DurationPercent, b.DurationPercent, "%")
                 + StatChange("유대", a.PetDamagePercent, b.PetDamagePercent, "%")
                 + StatChange("공명", a.SynergyPercent, b.SynergyPercent, "%");
+            permanentPreview.rectTransform.sizeDelta = new Vector2(296, Mathf.Max(348, permanentPreview.preferredHeight));
+            if (resetPreview)
+            {
+                permanentPreview.rectTransform.anchoredPosition = Vector2.zero;
+                permanentPreviewScroll.velocity = Vector2.zero;
+            }
             bool canBuy = world.Permanent.CanBuy(selectedAttribute, world.Gold) && AttributeStats.Different(a, b);
             permanentCanBuy = canBuy;
             long cost = world.Permanent.Cost(selectedAttribute);
@@ -427,6 +494,7 @@ namespace MallowSpellpack
             activeMenu = menu;
             menu.SetActive(true);
             shade.SetActive(true);
+            world.RefreshMenuVisibility();
             Refresh();
         }
         public void ToggleInventory()
@@ -447,6 +515,7 @@ namespace MallowSpellpack
                 activeMenu.SetActive(false);
             activeMenu = null;
             shade.SetActive(false);
+            world.RefreshMenuVisibility();
         }
         public bool TryToggleAutomaticSkill(Vector2 point)
         {
@@ -593,7 +662,7 @@ namespace MallowSpellpack
         void RefreshInventory()
         {
             var inventory = world.Inventory;
-            inventoryStats.text = $"사용 {inventory.UsedCells} / 81";
+            inventoryStats.text = $"<b>사용 {inventory.UsedCells} / 81</b>";
             drawText.text = $"장비 뽑기 · {EquipmentCatalog.DrawPrice:N0}골드";
             drawWallet.text = $"G {world.Gold:N0}   ✦ {inventory.ExpansionCredits}";
             drawButton.interactable = !world.CombatPaused && !dragging && world.Gold >= EquipmentCatalog.DrawPrice;
@@ -608,6 +677,10 @@ namespace MallowSpellpack
                 : $"<b>{selected.name}</b>\n" + (inventory.IsPlaced(selected.Id) ? "배치 중" : "보관 중");
             foreach (var tile in boardTiles)
                 tile.Value.color = tile.Key == selectedItem ? new Color(.72f, .88f, 1) : Color.white;
+            foreach (var tile in storageTiles)
+                tile.Value.color = tile.Key == selectedItem ? new Color(.72f, .88f, 1) : Color.white;
+            foreach (var check in storageChecks)
+                check.Value.gameObject.SetActive(check.Key == selectedItem);
             if (!dragging && synergyGraphic != null)
                 synergyGraphic.Show(inventory, cellSize, selectedItem, boardOrigin: boardOrigin);
         }
@@ -646,6 +719,8 @@ namespace MallowSpellpack
             ownedRows.Clear();
             cells.Clear();
             boardTiles.Clear();
+            storageTiles.Clear();
+            storageChecks.Clear();
             itemMotions.Clear();
             stored.Clear();
             foreach (var item in inventory.Items)
@@ -712,16 +787,18 @@ namespace MallowSpellpack
                 boardTiles.Add(item.Id, tile);
                 Image icon = Icon(tile.transform, item.Definition.Id, Vector2.zero, size - Vector2.one * 12);
                 var motion = icon.gameObject.AddComponent<InventoryItemMotion>();
-                motion.Initialize(icon, item.Definition.Kind == EquipmentKind.Pet, item.Id);
+                motion.Initialize(icon, item.Definition.Kind == EquipmentKind.Pet, item.Id, item.Definition.Id);
                 itemMotions.Add(item.Id, motion);
-                if (item.Definition.Kind == EquipmentKind.Stone || item.Definition.Effect != EquipmentEffect.None
-                    || item.Definition.Kind == EquipmentKind.Pet)
+                if (item.Definition.Kind == EquipmentKind.Stone || item.Definition.Kind == EquipmentKind.Pet
+                    || item.Definition.Effect == EquipmentEffect.WeaponDamageLeft
+                    || item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense
+                    || item.Definition.Effect == EquipmentEffect.FeedPet)
                 {
-                    string badge = item.Definition.Kind == EquipmentKind.Stone ? $"{ElementLabel(item.element)}+{item.elementalBonus:P0}"
-                        : item.Definition.Effect == EquipmentEffect.WeaponDamageLeft ? $"피해 +{item.Definition.EffectValue:P0}"
+                    string badge = item.Definition.Kind == EquipmentKind.Stone ? $"+{item.elementalBonus * 100:0}%"
+                        : item.Definition.Effect == EquipmentEffect.WeaponDamageLeft ? $"+{item.Definition.EffectValue * 100:0}%"
                         : item.Definition.Effect == EquipmentEffect.EmptyNeighborDefense
                             ? $"방어+{inventory.EmptyNeighborCount(item.Id, position) * item.Definition.EffectValue:0}"
-                        : item.Definition.Effect == EquipmentEffect.FeedPet ? "펫에게 먹이기" : $"먹이 +{item.PetAttackBonus}";
+                        : item.Definition.Effect == EquipmentEffect.FeedPet ? "간식" : $"먹이 +{item.PetAttackBonus}";
                     var band = Panel("EffectBadge", tile.transform, new Vector2(.5f, 0), new Vector2(0, 13),
                         new Vector2(Mathf.Max(40, size.x - 8), 22), new Color(.94f, .98f, 1f, .94f));
                     Label("Effect", band.transform, badge, Vector2.one * .5f, Vector2.zero, band.rectTransform.sizeDelta, 11);
@@ -736,9 +813,13 @@ namespace MallowSpellpack
                 var item = stored[index];
                 var row = Panel("Owned_" + item.Id, inventoryPanel.transform, new Vector2(.5f, 1), new Vector2(i % 2 == 0 ? -117 : 117, -578 - i / 2 * 54), new Vector2(224, 48), Color.white, true);
                 ownedRows.Add(row.gameObject);
-                Image icon = Icon(row.transform, item.Definition.Id, new Vector2(-87, 0), new Vector2(38, 40));
-                icon.gameObject.AddComponent<InventoryItemMotion>().Initialize(icon, false, item.Id);
-                Label("Name", row.transform, $"<b>{item.name}</b>", Vector2.one * .5f, new Vector2(22, 0), new Vector2(160, 44), 14, TextAnchor.MiddleLeft);
+                storageTiles.Add(item.Id, row);
+                Image icon = Icon(row.transform, item.Definition.Id, new Vector2(-84, 0), new Vector2(44, 44));
+                icon.gameObject.AddComponent<InventoryItemMotion>().Initialize(icon, false, item.Id, idleMotion: false);
+                Label("Name", row.transform, $"<b>{item.name}</b>", Vector2.one * .5f, new Vector2(18, 0), new Vector2(148, 44), 18, TextAnchor.MiddleLeft);
+                Text check = Label("Selected", row.transform, "✓", Vector2.one * .5f, new Vector2(100, 0), new Vector2(22, 32), 18);
+                check.horizontalOverflow = HorizontalWrapMode.Overflow;
+                storageChecks.Add(item.Id, check);
                 row.gameObject.AddComponent<InventoryDragItem>().Initialize(this, item.Id, false);
                 InventoryItemMotion storedMotion = row.GetComponentInChildren<InventoryItemMotion>();
                 if (storedMotion != null) itemMotions[item.Id] = storedMotion;

@@ -412,6 +412,7 @@ namespace MallowSpellpack
                 ChoiceStarted = now - entranceDuration + Mathf.Min(selection.EntranceRemaining, entranceDuration);
                 SelectionDeadline = now + Mathf.Min(selection.SelectionRemaining, selectionDuration);
             }
+
             else
             {
                 Selected = -1;

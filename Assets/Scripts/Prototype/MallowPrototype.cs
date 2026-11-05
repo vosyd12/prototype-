@@ -119,7 +119,9 @@ namespace MallowSpellpack
             : id == SkillId.ChainLightning ? lightningRules.Power : id == SkillId.FlameWall ? flameRules.Power : electricRules.Power;
         public Element SkillElement(SkillId id) => Skills.Definitions[id].Element;
         public float SkillPower(SkillId id) => BaseSkillPower(id)
-            * LevelBalance.Multiplier(Skills != null ? Skills.Rank(id) : 1) * (Skills != null ? Skills.DamageMultiplier(id) : 1);
+            * LevelBalance.Multiplier(Skills != null ? Skills.Rank(id) : 1) * (Skills != null ? Skills.DamageMultiplier(id) : 1)
+            * (id == SkillId.Earthquake ? 1 : Inventory.MagicSkillMultiplier);
+        public float SkillCooldown(float seconds) => seconds * Inventory.CooldownMultiplier;
         public float SkillSize(SkillId id) => (id == SkillId.WaterBolt ? waterSize : 1)
             * (id == SkillId.ChainLightning && lightningRules != null ? lightningRules.Size : 1)
             * (Skills != null ? Skills.SizeMultiplier(id) : 1);
@@ -145,6 +147,8 @@ namespace MallowSpellpack
         readonly Queue<SpellBolt> bulletPool = new Queue<SpellBolt>();
         readonly List<SpellBolt> activeBullets = new List<SpellBolt>();
         PrototypeHud hud;
+        private LevelUpHud cardHud;
+        public void RefreshMenuVisibility() => cardHud?.RefreshMenuVisibility();
         SpriteRenderer targetPreview, boltPreview;
         Transform runtimeRoot;
         private Transform activeEnemiesRoot, activeProjectilesRoot, enemyPoolRoot, projectilePoolRoot;
@@ -309,7 +313,7 @@ namespace MallowSpellpack
             boltPreview.gameObject.SetActive(false);
             hud = gameObject.AddComponent<PrototypeHud>();
             hud.Initialize(this);
-            var cardHud = gameObject.AddComponent<LevelUpHud>();
+            cardHud = gameObject.AddComponent<LevelUpHud>();
             cardHud.Initialize(this);
             if (loadedProgress != null && gameData.RestoreBossBattle
                 && (loadedProgress.Phase == BattlePhase.BossIntro || loadedProgress.Phase == BattlePhase.BossBattle))
@@ -649,7 +653,7 @@ namespace MallowSpellpack
             if (FireBolt(direction.normalized, SkillElement(SkillId.WaterBolt), SkillPower(SkillId.WaterBolt), 2, 11f,
                 SkillSize(SkillId.WaterBolt), waterDistance) == null)
                 return false;
-            nextBolt = Time.time + BoltCooldown;
+            nextBolt = Time.time + SkillCooldown(BoltCooldown);
             return true;
         }
         public bool BeginAreaTargeting()
@@ -683,7 +687,7 @@ namespace MallowSpellpack
         void FireSkillArea(Vector2 point)
         {
             Vector2 center = ClampAreaPoint(point);
-            nextArea = Time.time + AreaCooldown;
+            nextArea = Time.time + SkillCooldown(AreaCooldown);
             float radius = AreaRadius * SkillSize(SkillId.FireArea);
             float power = SkillPower(SkillId.FireArea) * Player.DamageMultiplier;
             foreach (SlimeEnemy enemy in enemies)
@@ -751,7 +755,7 @@ namespace MallowSpellpack
             if (CombatPaused || (!automatic && InventoryOpen) || !EarthAvailable || !Skills.IsActive(SkillId.Earthquake) || EarthRemaining > 0)
                 return false;
             CancelTargeting();
-            nextEarth = Time.time + EarthCooldown;
+            nextEarth = Time.time + SkillCooldown(EarthCooldown);
             Vector2 origin = Player.transform.position, forward = Player.Facing.normalized;
             AttackSnapshot attack = Player.Snapshot(DamageType.Physical);
             float power = SkillPower(SkillId.Earthquake) * Player.DamageMultiplier;
@@ -1009,7 +1013,7 @@ namespace MallowSpellpack
                         var go = new GameObject("Pet_" + item.Id);
                         go.transform.SetParent(companionsRoot, false);
                         companion = go.AddComponent<PetCompanion>();
-                        companion.Initialize(this, enemyAttacks[enemyDefinitions["slime"].AttackId]);
+                        companion.Initialize(this, enemyAttacks[enemyDefinitions["slime"].AttackId], item.Definition);
                         companion.Bind(item.Id);
                         companions.Add(item.Id, companion);
                     }

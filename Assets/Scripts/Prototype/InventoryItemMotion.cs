@@ -12,20 +12,22 @@ namespace MallowSpellpack
         private Vector2 home;
         private float phase, requestStarted;
         private bool requestingFood;
+        private bool animateIdle;
         private float rejectedUntil;
         public void RejectPlacement() => rejectedUntil = Time.unscaledTime + .55f;
 
-        public void Initialize(Image icon, bool pet, int seed)
+        public void Initialize(Image icon, bool pet, int seed, string petIcon = "slime", bool idleMotion = true)
         {
             imageRect = icon.rectTransform;
             image = icon;
             restingSprite = icon.sprite;
             home = imageRect.anchoredPosition;
             phase = seed * 1.71f;
+            animateIdle = idleMotion;
             if (!pet)
                 return;
-            waitingSprite = PrototypeIcons.Get("slime_waiting");
-            openSprite = PrototypeIcons.Get("slime_open_mouth");
+            waitingSprite = PrototypeIcons.Get(petIcon + "_waiting");
+            openSprite = PrototypeIcons.Get(petIcon + "_open_mouth");
         }
 
         public void SetFoodRequest(bool value)
@@ -43,10 +45,10 @@ namespace MallowSpellpack
             if (imageRect == null)
                 return;
             float wave = Mathf.Sin(Time.unscaledTime * 2 + phase);
-            imageRect.localScale = Vector3.one * (1 + .012f * wave);
-            imageRect.localRotation = Quaternion.Euler(0, 0, wave * .8f + (Time.unscaledTime < rejectedUntil ? Mathf.Sin((rejectedUntil - Time.unscaledTime) * 38) * 14 : 0));
+            imageRect.localScale = Vector3.one * (animateIdle ? 1 + .012f * wave : 1);
+            imageRect.localRotation = Quaternion.Euler(0, 0, (animateIdle ? wave * .8f : 0) + (Time.unscaledTime < rejectedUntil ? Mathf.Sin((rejectedUntil - Time.unscaledTime) * 38) * 14 : 0));
             imageRect.anchoredPosition = home + Vector2.up * (requestingFood
-                ? 2 + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5 + phase)) * 2 : wave * .7f);
+                ? 2 + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5 + phase)) * 2 : animateIdle ? wave * .7f : 0);
             if (requestingFood)
             {
                 float elapsed = Time.unscaledTime - requestStarted;

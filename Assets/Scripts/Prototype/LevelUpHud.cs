@@ -33,6 +33,7 @@ namespace MallowSpellpack
             go.transform.SetParent(transform, false);
             canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = true;
             canvas.sortingOrder = 200;
             go.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             viewport = Rect("Portrait", canvas.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -142,13 +143,19 @@ namespace MallowSpellpack
             }
             Refresh();
         }
+        public void RefreshMenuVisibility()
+        {
+            if (levelButton != null)
+                levelButton.gameObject.SetActive(world != null && !world.InventoryOpen);
+        }
+
         void Refresh()
         {
             if (world == null || modal == null)
                 return;
             SkillProgression progress = world.Skills;
             LevelUpRules rules = world.LevelBalance;
-            levelButton.gameObject.SetActive(!world.InventoryOpen);
+            RefreshMenuVisibility();
             levelButton.interactable = world.CanLevelUp;
             levelButton.GetComponent<Image>().color = levelButton.interactable ? Blue : new Color(.87f, .91f, .95f);
             levelText.color = levelButton.interactable ? new Color(1, .93f, .7f) : PrototypeUi.Muted;

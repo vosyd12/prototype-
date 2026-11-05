@@ -1,5 +1,7 @@
 # 배낭 형태·시너지·펫 표현 구조
 
+2026-11-05 [24종 빌드 아이템·고블린의 현재 구조](기록/2026-11-05-BUILD_ITEMS_AND_GOBLIN.md): InventoryBuildBonuses partial이 수정의 1단계 증폭 맵·깃발의 개별 펫 보너스·정수 확장 스탯·쿨타임 감소를 dirty 때 계산한다. 격자 둘레 조회/재사용 ID 집합으로 변 인접 다중 칸을 중복 제거하고 수정 간 순환을 금지한다. PetCompanion은 정의별 외형/공격과 기존 개별 성장을 공유한다. 아래 슬라임 단일 외형/8종 경계는 선행 구현이다.
+
 갱신일: 2026-11-04. [현재 UI 코드/정적 확인](../모바일UI/기록/2026-11-04-PET_FACE_AND_COMPACT_UI.md) · [형태/재화 구조](기록/2026-11-03-FREEFORM_EXPANSION_AND_PET_FEEDBACK.md) · [기획](../../../GAME_DESIGN.md#6-영구-강화배낭-장비골드-경제) · [확인 목록](VALIDATION.md).
 
 ## 비정형 배낭
